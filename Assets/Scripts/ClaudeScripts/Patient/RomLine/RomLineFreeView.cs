@@ -36,6 +36,8 @@ public class RomLineFreeView
 
     private RomLineView v;
     private Transform world, axesRoot;
+    /// <summary>바닥의 고정 3축(노란 십자 · 정면 화살표 · 글자) — ★11-18 사용자 «바닥의 노란 선도 폐색» → 세션이 폐색 셰이더를 입힌다.</summary>
+    public Transform AxesRoot => axesRoot;
 
     private readonly List<Transform> spheres = new List<Transform>(64);
     private readonly List<Renderer> sphereRenderers = new List<Renderer>(64);

@@ -374,7 +374,8 @@ public class RomLineSession : MonoBehaviour
         spaceGauge.Build(view, transform);
         // ★11-17 폐색 시험: 벽면UI만 현실 깊이에 가려지게(환자가 UI 앞에 보이게). 깊이는 추적이 붙은 뒤 Update에서 한 번 더 켠다.
         RomLineOcclusion.ApplyToWall(view.Panel);
-        occOn = RomLineOcclusion.Enable(gameObject, "시작");
+        RomLineOcclusion.ApplyToWall(freeView.AxesRoot, "바닥 3축");   // ★11-18 사용자 «바닥의 노란 선도 폐색» — 환자 · 의자가 선 앞에 보이게
+        occOn =RomLineOcclusion.Enable(gameObject, "시작");
         BuildSounds();
 
         // ★10-08 사용자 지시: 탭 다섯 — 굴곡(3직선) · 신전(3) · 측굴(좌우 6) · 회전(좌우 6)을 <b>순서대로</b> 재고, 자유 측정은 «기타»다.

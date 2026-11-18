@@ -26,7 +26,7 @@ public static class RomLineOcclusion
     private static Meta.XR.EnvironmentDepth.EnvironmentDepthManager added;   // 우리가 붙인 것만 되돌린다
 
     /// <summary>벽면UI 렌더러의 셰이더를 폐색 셰이더로 바꾼다(색 · 글꼴 · 키워드는 그대로). 바꾼 개수를 돌려준다. 만든 뒤 한 번만 부른다.</summary>
-    public static int ApplyToWall(Transform root)
+    public static int ApplyToWall(Transform root, string what = "벽면UI")
     {
         var wallSrc = Resources.Load<Material>("RomLineUI/RomLineWallOccluded");
         var tmpSrc = Resources.Load<Material>("RomLineUI/RomLineTMPOccluded");
@@ -56,7 +56,7 @@ public static class RomLineOcclusion
             r.material.SetFloat(OccAlphaId, OccludedAlpha);
             quads++;
         }
-        Debug.Log($"[선실측] 폐색 — 벽면UI 셰이더 바꿈(판 · 선 {quads}개 · 글자 {texts}개) · 컨트롤러UI · 공간 각도기는 뺌");
+        Debug.Log($"[선실측] 폐색 — {what} 셰이더 바꿈(판 · 선 {quads}개 · 글자 {texts}개) · 컨트롤러UI · 공간 각도기는 뺌");
         return quads + texts;
     }
 
