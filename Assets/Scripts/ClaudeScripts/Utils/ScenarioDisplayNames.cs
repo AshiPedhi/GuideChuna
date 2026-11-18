@@ -29,7 +29,9 @@ public static class ScenarioDisplayNames
         { "제1늑골 교정기법", ("늑골교정1", "흉곽부 제1늑골(1st rib) 교정") },
         { "제2늑골_상방변위", ("늑골교정2", "흉곽부 제2늑골(2nd rib) 교정") },
         // ROM진단 — 09-07 지시 «경추ROM진단» → 11-13 사용자 «경추ROM진단을 XR-ROM경추로»
-        { "경추ROM측정", ("XR-ROM경추", "") },
+        // ★11-18 사용자: 11-13 «XR-ROM경추»는 이 내부 이름(=가상환자 VR 시나리오)에 걸려 VR 화면 · 로비 카드가 XR-ROM으로 보였다(뒤바뀜) → VR은 «VR-ROM경추».
+        //   XR-ROM(선 실측 · RomLineScene)은 이 표를 안 쓴다(RomLineSession.MonitorTitle · mirror.html이 «XR-ROM경추»).
+        { "경추ROM측정", ("VR-ROM경추", "") },
     };
 
     public static bool Has(string internalName) => !string.IsNullOrEmpty(internalName) && Map.ContainsKey(internalName);
