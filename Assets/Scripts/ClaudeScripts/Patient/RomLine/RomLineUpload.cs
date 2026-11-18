@@ -11,7 +11,7 @@ using UnityEngine;
 /// ★XR-ROM(선 실측) 측정 결과 · 상세 CSV · 개발용 로그를 회사 서버(AWS · 로그인 · 추나 결과와 같은 서버)로 보낸다.
 ///   11-16 처음엔 새 주소(/result/xrrom · xrrom.v1 JSON 통째)를 요청했다 → ★11-18 서버가 정한 규격으로 바꿨다(OneNote 사업화 «11월» · «9월» Result Log 표):
 ///     ① 결과 = 기존 <c>/result/chuna</c>(<see cref="ResultData"/> · VR 추나와 같은 표) — competenyUnit «ROM측정» · learnModule «경추ROM진단(XR)» ·
-///        learnLevel1 (연습)/(평가)/…·미완료 · learnLevel2 = 결과 요약(VARCHAR 1000 안)
+///        learnLevel1 (연습)/(평가)/(평가.미완료) · learnLevel2 = 결과 요약(VARCHAR 1000 안)
 ///     ② 로그 = 새 <c>/result/chuna/logdata</c>(<see cref="LogData"/> · logType «XR-ROM» · logData MediumText) — 한 판에 두 건:
 ///        comment «csv …» = 기기 상세 기록(romline CSV 줄) · comment «log …» = 개발용 로그(<see cref="RomLineDevLog"/> txt)
 ///   xrrom.v1 JSON은 <b>기기 큐 형식으로만</b> 남는다(점 좌표 · 기준 축 원본 — 서버로는 ①② 모양으로 바꿔 보낸다).
@@ -230,8 +230,10 @@ public static class RomLineUpload
             subject = Subject,
             competenyUnit = CompetencyUnit,       // ★서버 필드 철자 그대로(competenyUnit)
             learnModule = LearnModule,
-            // VR 추나(TrainingResultUploader)와 같은 표기 — OneNote 표의 «(평가.미완료)»와 가운뎃점만 다르다
-            learnLevel1 = eval ? (complete ? "(평가)" : "(평가·미완료)") : (complete ? "(연습)" : "(연습·미완료)"),
+            // ★11-18 사용자 «OneNote에서 준 규격에 맞춰야지» — 허용 값은 (연습) / (평가) / (평가.미완료)(마침표) 셋뿐이다.
+            //   다 못 잰 실습은 규격에 따로 없어 (연습)으로 보내고, learnLevel2 맨 앞 «※ 미완료»로 구분한다.
+            //   (VR 추나 TrainingResultUploader는 «·미완료» 가운뎃점이다 — 그쪽은 이번에 안 바꿨다)
+            learnLevel1 = eval ? (complete ? "(평가)" : "(평가.미완료)") : "(연습)",
             learnLevel2 = Summary(p, confirmed, complete),
             totalCnt = "6",
             doneCnt = confirmed.ToString(),
