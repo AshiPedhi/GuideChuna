@@ -66,8 +66,11 @@ public class LobbyModePopup : MonoBehaviour
         if (titleText != null) titleText.text = title;
         if (panel != null) panel.SetActive(true);
         if (difficultyDropdown != null) difficultyDropdown.SetValueWithoutNotify(0);
-        if (environmentDropdown != null) environmentDropdown.SetValueWithoutNotify(0);   // VR(XR은 준비 중)
-        ChunaLogger.Log($"[LobbyModePopup] 열림 — 시나리오 {scenarioIndex} '{title}'");
+        // ★11-18 사용자 «XR-ROM 진입 메뉴에서 가상환자 말고 실제 환자 디폴트로 · 어차피 가상환자 없어서» — XR-ROM(RomLineScene) 카드면 1 «실제 사람(XR)».
+        //   표시만 바뀐다(이 칸은 진입 흐름에 쓰이지 않는다). 나머지 카드는 종전대로 0 «가상환자(VR)».
+        bool realPatient = !string.IsNullOrEmpty(sceneOverride) && sceneOverride.Contains("RomLineScene");
+        if (environmentDropdown != null) environmentDropdown.SetValueWithoutNotify(realPatient ? 1 : 0);
+        ChunaLogger.Log($"[LobbyModePopup] 열림 — 시나리오 {scenarioIndex} '{title}' · 실습 대상 {(realPatient ? "실제 사람(XR)" : "가상환자(VR)")}");
     }
 
     public void Hide()
