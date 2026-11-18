@@ -8,7 +8,8 @@ using UnityEngine;
 /// XR-ROM 개발용 로그(11-17 사용자 결정 — «개발에 유용한 것만 남기고 나머지는 뺀다»).
 ///   판 동안 <see cref="Application.logMessageReceived"/>로 들어오는 줄 가운데 정해 둔 것만 메모리에 모았다가,
 ///   판이 끝날 때(결과 창 · 측정값 초기화 · 앱이 내려감 · 나감) 기기 큐에 txt로 <b>덮어쓴다</b>.
-///   전송은 하지 않는다 — 서버(/result/chuna · learnLevel1 = Log) 준비 뒤에 붙인다. 문서 = D:/CoCoChuna_XR-ROM_로그결과_형식정리_V0.2_20261117.
+///   전송은 <see cref="RomLineUpload"/>가 한다(★11-18 서버 신설 /result/chuna/logdata · comment «log 세션번호») — 이 파일은 쓰기만 한다.
+///   문서 = D:/CoCoChuna_XR-ROM_로그결과_형식정리_V0.2_20261117.
 ///   ★코드의 Debug.Log 문장은 그대로 둔다 — logcat에는 다 나오고, 이 파일로 모을 때만 거른다.
 ///   ★켜는 쪽(RomLineSession.Start)과 끄는 쪽(OnDestroy)이 같다(켠 쪽이 끈다).
 /// </summary>

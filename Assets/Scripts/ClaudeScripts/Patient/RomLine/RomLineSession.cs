@@ -460,10 +460,10 @@ public class RomLineSession : MonoBehaviour
         if (simultaneousOn) OVRInput.DisableSimultaneousHandsAndControllers();   // 우리가 켠 것만 되돌린다
         monitor.Stop();
         SaveUpload("나감", final: true);
-        RomLineUpload.Flush(null, "나감").Forget();   // 정적 비동기 — 씬이 내려가도 AuthenticationService(DontDestroyOnLoad)로 끝까지 간다
         if (suspendedChunaMirror) { suspendedChunaMirror = false; ChunaWebMirror.Resume("선 실측"); }   // 우리가 비키게 한 것만 되돌린다
-        RomLineDevLog.Save("나감", tipOffset * 1000f);
+        RomLineDevLog.Save("나감", tipOffset * 1000f);   // ★11-18 전송보다 먼저 — 이 판의 로그 파일이 마지막 내용으로 같이 가게
         RomLineDevLog.End();   // Start에서 켠 것을 끈다
+        RomLineUpload.Flush(null, "나감").Forget();   // 정적 비동기 — 씬이 내려가도 AuthenticationService(DontDestroyOnLoad)로 끝까지 간다
         RomLineOcclusion.Disable();   // 우리가 붙인 깊이 매니저만 끈다
     }
     private bool suspendedChunaMirror;
