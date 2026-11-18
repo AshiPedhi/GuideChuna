@@ -142,7 +142,7 @@ public class RomLineSession : MonoBehaviour
     [SerializeField] private float guideRise = 0.10f;
 
     [Header("=== 공간 각도기(11-16) ===")]
-    [Tooltip("확인한 동작의 각도기를 환자 중심에서 사용자 반대편으로 띄우는 거리(m). 굴곡·신전 · 측굴은 면의 법선 방향, 회전은 수평으로 민다.")]
+    [Tooltip("확인한 동작의 각도기를 환자 중심에서 사용자 반대편으로 띄우는 거리(m). 굴곡·신전 · 측굴만 면의 법선 방향으로 민다(11-18부터 회전은 밀지 않고 회전축 위아래에 둔다).")]
     [SerializeField] private float spaceGaugeDistance = 0.25f;
     [Tooltip("공간 각도기의 반지름(m). 11-18 사용자 «좀 작다» → 0.15에서 0.25로.")]
     [SerializeField] private float spaceGaugeRadius = 0.25f;
@@ -2427,7 +2427,7 @@ public class RomLineSession : MonoBehaviour
     //   어느 탭: 지금 탭에 확인한 동작이 있으면 지금 탭 · 없으면 방금 끝낸 탭(다음 탭의 첫 점을 찍기 전까지 남긴다 — 탭은 확인하면 저절로 넘어가서
     //     그러지 않으면 탭의 두 번째 동작 각도기는 뜨자마자 사라진다). 홈 · 자유 측정에서는 숨긴다(홈에선 공간에 아무것도 안 그린다 — 10-14).
     //   자리: 탭이 바뀔 때 한 번 — 각의 꼭짓점(그 탭 첫 확인 동작의 중립선 · 능동선이 만나는 점 · 11-18)에서 사용자 반대편.
-    //     굴곡·신전 · 측굴 = 면의 법선 방향으로 사용자와 반대쪽 · 회전 = 수평으로 사용자 반대쪽 + 위로 spaceGaugeRotationRise(11-18부터 −0.10 = 아래).
+    //     굴곡·신전 · 측굴 = 면의 법선 방향으로 사용자와 반대쪽 · 회전 = 회전축(미간점 · 이주점 자취의 수직이등분선 교점) 바로 아래 spaceGaugeRotationRise(−0.10) · 수평으로 밀지 않는다(11-18).
     private void RefreshSpaceGauge()
     {
         int want = -1;
@@ -2522,10 +2522,15 @@ public class RomLineSession : MonoBehaviour
         string how;
         if (tab == 2)
         {
-            Vector3 away = Vector3.ProjectOnPlane(-toEye, Vector3.up);
-            if (away.sqrMagnitude < 1e-4f) away = frame.valid ? frame.forward : Vector3.forward;
-            pos = c + away.normalized * spaceGaugeDistance + Vector3.up * spaceGaugeRotationRise;
-            how = "수평 반대편 + 위";
+            // ★11-18 사용자 «회전 각도기 중앙이 안 맞는다»(15:59 판 영상) — 로그 실측: 꼭짓점 (0.04, 1.74, 0.21)에서 수평으로 0.25m 밀어 (0.16, 1.64, 0.43)에 띄웠다.
+            //   회전 면은 수평이라 «법선 방향으로 띄움»은 위아래여야 맞는데 수평으로 밀어 머리에서 통째로 벗어났다(다른 면은 법선 방향이라 겹쳐 보였다).
+            //   또 미간점→이주점 선은 회전축을 지나지 않아 두 선의 꼭짓점은 축에서 ~6cm 앞이었다(축 = 수직이등분 교점 (0.02, 0.27) · 양 이주점 가운데 (0.02, 0.25) — 계산).
+            //   → 중심 = 회전축(미간점 · 이주점이 돈 자취의 수직이등분선 교점, 수평면) · 높이만 spaceGaugeRotationRise.
+            Vector3 axis = RotationAxis(r.neutralA, r.markA, r.neutralB, r.markB, c, out string axisHow);
+            pos = axis + Vector3.up * spaceGaugeRotationRise;
+            centerHow = axisHow;
+            c = axis;
+            how = "회전축 바로 위아래(수평으로 밀지 않음)";
         }
         else
         {
@@ -2537,6 +2542,24 @@ public class RomLineSession : MonoBehaviour
         float eyeSide = eye != null ? Vector3.Dot(eye.position - c, pos - c) : 0f;
         Debug.Log($"[선실측·각도기] 띄움 — {GuidedTabName[tab]} ({why}) · {how} · 중심 {centerHow} {c:F2}(점 평균 {avg:F2}) · 각도기 {pos:F2} · 반지름 {spaceGaugeRadius:F2} · 눈 {(eye != null ? eye.position : Vector3.zero):F2} · " +
                   $"법선 {n:F2} · 눈·각도기가 환자 반대쪽인가 {(eyeSide < 0f ? "예" : "★아니오")}({eyeSide:F3})");
+    }
+
+    /// <summary>수평면 회전의 축(높이는 fallback의 높이) — 점 p가 p2로, q가 q2로 같은 수직축 둘레를 돌았다고 보고 두 이동의 수직이등분선이 만나는 점.
+    /// 이동이 2cm 미만이거나 두 이등분선이 거의 평행이거나 fallback에서 25cm 넘게 멀면 fallback.</summary>
+    private static Vector3 RotationAxis(Vector3 p, Vector3 p2, Vector3 q, Vector3 q2, Vector3 fallback, out string how)
+    {
+        Vector2 P(Vector3 v) => new Vector2(v.x, v.z);
+        Vector2 d1 = P(p2) - P(p), d2 = P(q2) - P(q);
+        if (d1.sqrMagnitude < 0.02f * 0.02f || d2.sqrMagnitude < 0.02f * 0.02f) { how = "꼭짓점(점 이동이 2cm 미만)"; return fallback; }
+        Vector2 m1 = (P(p2) + P(p)) * 0.5f, m2 = (P(q2) + P(q)) * 0.5f;
+        float det = d1.x * d2.y - d1.y * d2.x;   // d1·x = d1·m1 · d2·x = d2·m2
+        if (Mathf.Abs(det) < 1e-4f * d1.magnitude * d2.magnitude) { how = "꼭짓점(이등분선이 거의 평행)"; return fallback; }
+        float r1 = Vector2.Dot(d1, m1), r2 = Vector2.Dot(d2, m2);
+        Vector2 x = new Vector2((r1 * d2.y - r2 * d1.y) / det, (d1.x * r2 - d2.x * r1) / det);
+        Vector3 v = new Vector3(x.x, fallback.y, x.y);
+        if ((v - fallback).sqrMagnitude > 0.25f * 0.25f) { how = $"꼭짓점(회전축이 {(v - fallback).magnitude:F2}m 멀다)"; return fallback; }
+        how = "회전축";
+        return v;
     }
 
     /// <summary>두 직선(a1→a2 · b1→b2)이 가장 가까운 두 점의 가운데 = 각의 꼭짓점. 평행에 가깝거나 fallback에서 25cm 넘게 멀면 fallback.</summary>
