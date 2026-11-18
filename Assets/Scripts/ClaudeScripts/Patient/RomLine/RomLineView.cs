@@ -202,6 +202,9 @@ public class RomLineView
         guide.SetParent(root, false);
         // ★10-14 사용자 지시: 빈 공간이 많다 → 테두리 높이를 <b>글 높이에 맞춘다</b>(SetGuide가 글이 바뀔 때마다 다시 잰다 · LayoutGuide).
         //   긴 알림도 이제 테두리 밖으로 흐르지 않고 테두리가 늘어난다.
+        // ★11-18 사용자 «흰 테이블 배경 때문에 컨트롤러UI가 안 보인다» → 시안 C(D:/CoCoChuna_XR-ROM_컨트롤러UI_바탕_시안_V0.1_20261118.png) 어두운 반투명 바탕 35%.
+        //   크기 · 자리는 PlaceGuideFrame이 테두리와 같이 맞춘다(탭 줄 위 끝 ~ 안내 아래 끝). 그리는 순서 −1 = 테두리(0) · 탭(1) · 글(3)보다 뒤.
+        guideBack = MakeQuad(guide, "바탕", Vector2.zero, new Vector2(GuideW, 0.05f), GuideBack, -1);
         borderTop = MakeQuad(guide, "테두리 위", Vector2.zero, new Vector2(GuideW, GuideBorderT), GuideBorder, 0);
         borderBottom = MakeQuad(guide, "테두리 아래", Vector2.zero, new Vector2(GuideW, GuideBorderT), GuideBorder, 0);
         borderLeft = MakeQuad(guide, "테두리 왼쪽", new Vector2(-GuideW * 0.5f, 0f), new Vector2(GuideBorderT, 1f), GuideBorder, 0);
@@ -391,6 +394,8 @@ public class RomLineView
     private const float GuideFollow = 10f;                   // 안내가 컨트롤러를 따라오는 빠르기(1/초) — 손 떨림은 걸러 내되 손을 옮기면 바로 따라붙는다
     private const float NearTabAlpha = 0.55f;   // ★10-14 사용자 지시: 안내 위 탭은 메인 화면 탭 줄과 <b>같은 디자인</b>(칸 바탕 · 지금 탭 = 파란 칸 + 노란 글자)에 알파만 낮춰 안내의 반투명 분위기에 맞춘다
     private static readonly Color GuideBorder = new Color(1f, 1f, 1f, 0.35f);
+    private static readonly Color GuideBack = new Color(12f / 255f, 16f / 255f, 22f / 255f, 0.35f);   // 11-18 시안 C
+    private const float GuideBackPad = 0.004f;   // 바탕이 탭 줄 · 테두리 밖으로 나오는 여백(m)
     private static readonly Color NearTabCurrentText = new Color(0.949f, 0.953f, 0.961f, 1f);   // #F2F3F5(규격 CTx)
     private static readonly Color NearTabOtherText = new Color(0.663f, 0.690f, 0.729f, 1f);     // #A9B0BA(규격 CTx2)
     private const float GaugeMaxDraw = 100f;     // 지움: 이보다 큰 각은 그림에서 여기까지만 그린다(반원 밖으로 넘어간다) — 숫자는 그대로 나온다
@@ -420,6 +425,7 @@ public class RomLineView
     private readonly Renderer[] nearTabPlates = new Renderer[PopupTabs];
     private readonly TextMeshPro[] nearTabTexts = new TextMeshPro[PopupTabs];
     private Transform borderTop, borderBottom, borderLeft, borderRight;
+    private Transform guideBack;   // ★11-18 컨트롤러UI 어두운 바탕(시안 C) — 탭 줄 + 안내(또는 홈 메뉴)를 한 판으로 덮는다
     private float guideH = GuideMinH;        // 지금 안내 테두리의 높이(글에 맞춘다 — LayoutGuide)
     private readonly Vector2[] cellPos = new Vector2[6], gaugePivot = new Vector2[6];
     private readonly LineRenderer[] gaugeLines = new LineRenderer[12];   // 동작 × (능동 · 압박)
@@ -878,6 +884,10 @@ public class RomLineView
         }
         if (nearHomeIcon != null) nearHomeIcon.localPosition = new Vector3(nearHomeIcon.localPosition.x, tabY, -0.004f);
         if (nearBat != null) nearBat.root.localPosition = new Vector3(GuideW * 0.5f, tabY + nearTabH * 0.5f + nearBat.num.fontSize * 0.07f, 0f);
+        // 바탕 = 탭 줄 위 끝 ~ 안내 아래 끝(+여백). 배터리는 바탕 밖(위)에 둔다
+        float backTop = tabY + nearTabH * 0.5f + GuideBackPad, backBottom = -top - GuideBackPad;
+        guideBack.localPosition = new Vector3(0f, (backTop + backBottom) * 0.5f, guideBack.localPosition.z);
+        guideBack.localScale = new Vector3(GuideW + GuideBackPad * 2f, backTop - backBottom, 1f);
     }
 
     /// <summary>확인 창을 탭 창 위에 덮어 띄운다 / 내린다 — 측정값 초기화 · 촉 끝 맞추기(10-22). 글은 바뀔 때만 넣는다.</summary>
