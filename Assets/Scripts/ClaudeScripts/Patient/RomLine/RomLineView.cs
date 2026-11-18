@@ -65,6 +65,8 @@ public class RomLineView
 
     public bool PanelPlaced { get; private set; }
     public Transform Panel => panel;
+    /// <summary>컨트롤러UI(안내 · 탭 줄) 뿌리 — 미러링 진단 로그가 거리 · 화면 안을 잰다(11-18).</summary>
+    public Transform GuideRoot => guide;
     /// <summary>자유 측정의 화면 글자를 붙일 자리와, 그 선 목록이 시작하는 높이(화면 좌표).</summary>
     public Transform FreeArea => freeArea;
     public float FreeTableTop { get; private set; }

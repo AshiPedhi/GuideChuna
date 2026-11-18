@@ -320,6 +320,11 @@ public class RomLineMirror : MonoBehaviour
         Vector3 lo = inv * pca.ViewportPointToRay(Vector2.zero).direction, hi = inv * pca.ViewportPointToRay(Vector2.one).direction;
         const float n = 0.03f, f = 30f;
         overlayCam.projectionMatrix = Matrix4x4.Frustum(lo.x / lo.z * n, hi.x / hi.z * n, lo.y / lo.z * n, hi.y / hi.z * n, n, f);
+        // ★11-18 사용자 «미러링할 때 UI가 일정 이상 가까이 오면 카메라에 안 나온다» — 새 Camera의 nearClipPlane 기본값은 0.3m인데 따로 정하지 않았다.
+        //   위 투영 행렬엔 3cm를 넣었지만 거르는 단계가 0.3m를 쓸 수 있다(추정) → 같은 값으로 명시. 손 위 컨트롤러UI는 헤드셋에서 30cm 안쪽으로 쉽게 들어온다.
+        overlayCam.nearClipPlane = n;
+        overlayCam.farClipPlane = f;
+        LogGuideInMirror(r);
         Camera eyeCam = Camera.main;
         overlayCam.cullingMask = eyeCam != null ? eyeCam.cullingMask : ~0;
         RomLineOcclusion.MirrorBegin();   // ★11-17 폐색 시험: 이 카메라는 깊이 재투영이 안 맞는다 — 찍는 동안 폐색을 끈다
@@ -333,6 +338,22 @@ public class RomLineMirror : MonoBehaviour
                       $"추적 공간 {(trackingSpace != null ? trackingSpace.position.ToString("F3") + " " + trackingSpace.rotation.eulerAngles.ToString("F1") : "★없음(추적 공간 = 월드로 본다)")} · 가림 마스크 {overlayCam.cullingMask}");
         }
     }
+
+    /// <summary>컨트롤러UI(안내)가 미러링 카메라에서 얼마나 떨어져 있고 화면 안에 드는지 — 상태가 바뀔 때만 한 줄(11-18 진단).
+    /// «가까움» = 3cm 안쪽(잘림) · «화면 밖» = 패스스루 카메라 화각 밖(카메라 시야 한계 — 못 고친다) · «보임».</summary>
+    private void LogGuideInMirror(Vector2Int r)
+    {
+        Transform g = view != null ? view.GuideRoot : null;
+        if (g == null || !g.gameObject.activeInHierarchy) { lastGuideMirrorState = 0; return; }
+        Vector3 local = overlayCam.transform.InverseTransformPoint(g.position);
+        Vector3 vp = overlayCam.WorldToViewportPoint(g.position);
+        int state = local.z < overlayCam.nearClipPlane ? 1 : (vp.x < 0f || vp.x > 1f || vp.y < 0f || vp.y > 1f) ? 2 : 3;
+        if (state == lastGuideMirrorState) return;
+        lastGuideMirrorState = state;
+        Debug.Log($"[선실측] 미러링 — 컨트롤러UI {(state == 1 ? "★가까움(잘림)" : state == 2 ? "★화면 밖(카메라 시야)" : "보임")} · " +
+                  $"카메라 앞 거리 {local.z:F3}m · 화면 자리 ({vp.x:F2}, {vp.y:F2}) · near {overlayCam.nearClipPlane:F3}");
+    }
+    private int lastGuideMirrorState;
 
     // ── 영상(H.264) 경로(10-21 사용자 지시: JPEG 대신 하드웨어 압축 — 배터리 · 발열) ─────────────
     //   GPU에서 «현실 영상 + 앱 겹치기 → NV12»(RomMirrorNV12 셰이더) → 비동기 읽기 → Java RomVideoEncoder(MediaCodec AVC) → :8092 /video.
