@@ -144,10 +144,10 @@ public class RomLineSession : MonoBehaviour
     [Header("=== 공간 각도기(11-16) ===")]
     [Tooltip("확인한 동작의 각도기를 환자 중심에서 사용자 반대편으로 띄우는 거리(m). 굴곡·신전 · 측굴은 면의 법선 방향, 회전은 수평으로 민다.")]
     [SerializeField] private float spaceGaugeDistance = 0.25f;
-    [Tooltip("공간 각도기의 반지름(m).")]
-    [SerializeField] private float spaceGaugeRadius = 0.15f;
-    [Tooltip("회전(수평면) 각도기만 환자 머리 높이에서 위로 띄우는 만큼(m).")]
-    [SerializeField] private float spaceGaugeRotationRise = 0.10f;
+    [Tooltip("공간 각도기의 반지름(m). 11-18 사용자 «좀 작다» → 0.15에서 0.25로.")]
+    [SerializeField] private float spaceGaugeRadius = 0.25f;
+    [Tooltip("회전(수평면) 각도기만 꼭짓점(머리) 높이에서 위로 띄우는 만큼(m) — 음수면 아래. 11-18 사용자 «위에 떠서 고개를 들어야 본다» → +0.10에서 −0.10으로(내려다보게).")]
+    [SerializeField] private float spaceGaugeRotationRise = -0.10f;
 
     [Header("=== 기타 ===")]
     [SerializeField] private float soundVolume = 1f;
@@ -2426,8 +2426,8 @@ public class RomLineSession : MonoBehaviour
     //     평가(재현성)는 6동작이 다 끝날 때까지(evalScored) 숨긴다 — 실습값을 끝나기 전에 안 보이는 것과 같은 이유다.
     //   어느 탭: 지금 탭에 확인한 동작이 있으면 지금 탭 · 없으면 방금 끝낸 탭(다음 탭의 첫 점을 찍기 전까지 남긴다 — 탭은 확인하면 저절로 넘어가서
     //     그러지 않으면 탭의 두 번째 동작 각도기는 뜨자마자 사라진다). 홈 · 자유 측정에서는 숨긴다(홈에선 공간에 아무것도 안 그린다 — 10-14).
-    //   자리: 탭이 바뀔 때 한 번 — 환자 중심(그 탭 첫 확인 동작의 네 점 평균)에서 사용자 반대편.
-    //     굴곡·신전 · 측굴 = 면의 법선 방향으로 사용자와 반대쪽 · 회전 = 수평으로 사용자 반대쪽 + 위로 spaceGaugeRotationRise.
+    //   자리: 탭이 바뀔 때 한 번 — 각의 꼭짓점(그 탭 첫 확인 동작의 중립선 · 능동선이 만나는 점 · 11-18)에서 사용자 반대편.
+    //     굴곡·신전 · 측굴 = 면의 법선 방향으로 사용자와 반대쪽 · 회전 = 수평으로 사용자 반대쪽 + 위로 spaceGaugeRotationRise(11-18부터 −0.10 = 아래).
     private void RefreshSpaceGauge()
     {
         int want = -1;
@@ -2511,7 +2511,11 @@ public class RomLineSession : MonoBehaviour
         }
         int m = confirmed[tab * 2] && results[tab * 4].valid ? tab * 2 : tab * 2 + 1;
         RomLineResult r = results[m * 2];
-        Vector3 c = (r.neutralA + r.neutralB + r.markA + r.markB) * 0.25f;
+        // ★11-18 사용자 «측굴은 중앙이 안 맞는다» — 종전 중심 = 네 점 평균(얼굴 가운데). 각은 중립선 · 능동선이 만나는 꼭짓점(목 근처)에서 생기는데,
+        //   14:04 판 실측 점으로 계산하니 평균이 꼭짓점보다 ~13cm 위 · 측굴은 기운 쪽으로 ~4cm 옆이었다 → 각도기의 선이 환자 움직임과 안 겹쳤다.
+        //   → 두 선이 가장 가까운 점(꼭짓점)을 중심으로. 선이 거의 평행이거나 꼭짓점이 엉뚱하게 멀면(점 평균에서 25cm 넘게) 종전 평균으로.
+        Vector3 avg = (r.neutralA + r.neutralB + r.markA + r.markB) * 0.25f;
+        Vector3 c = LineVertex(r.neutralA, r.neutralB, r.markA, r.markB, avg, out string centerHow);
         Vector3 n = RomLineMath.PlaneNormal((RomLineMotion)m, frame).normalized;
         Vector3 toEye = eye != null ? eye.position - c : -n;
         Vector3 pos;
@@ -2531,8 +2535,22 @@ public class RomLineSession : MonoBehaviour
         }
         spaceGaugeCenter = pos;
         float eyeSide = eye != null ? Vector3.Dot(eye.position - c, pos - c) : 0f;
-        Debug.Log($"[선실측·각도기] 띄움 — {GuidedTabName[tab]} ({why}) · {how} · 환자 중심 {c:F2} · 각도기 {pos:F2} · 눈 {(eye != null ? eye.position : Vector3.zero):F2} · " +
+        Debug.Log($"[선실측·각도기] 띄움 — {GuidedTabName[tab]} ({why}) · {how} · 중심 {centerHow} {c:F2}(점 평균 {avg:F2}) · 각도기 {pos:F2} · 반지름 {spaceGaugeRadius:F2} · 눈 {(eye != null ? eye.position : Vector3.zero):F2} · " +
                   $"법선 {n:F2} · 눈·각도기가 환자 반대쪽인가 {(eyeSide < 0f ? "예" : "★아니오")}({eyeSide:F3})");
+    }
+
+    /// <summary>두 직선(a1→a2 · b1→b2)이 가장 가까운 두 점의 가운데 = 각의 꼭짓점. 평행에 가깝거나 fallback에서 25cm 넘게 멀면 fallback.</summary>
+    private static Vector3 LineVertex(Vector3 a1, Vector3 a2, Vector3 b1, Vector3 b2, Vector3 fallback, out string how)
+    {
+        Vector3 d1 = a2 - a1, d2 = b2 - b1, w = a1 - b1;
+        float aa = Vector3.Dot(d1, d1), bb = Vector3.Dot(d1, d2), cc = Vector3.Dot(d2, d2), dd = Vector3.Dot(d1, w), ee = Vector3.Dot(d2, w);
+        float den = aa * cc - bb * bb;
+        if (aa < 1e-8f || cc < 1e-8f || den < 1e-4f * aa * cc) { how = "점 평균(두 선이 거의 평행)"; return fallback; }   // sin² < 1e-4 = 약 0.6° 미만
+        float s = (bb * ee - cc * dd) / den, t = (aa * ee - bb * dd) / den;
+        Vector3 v = ((a1 + d1 * s) + (b1 + d2 * t)) * 0.5f;
+        if ((v - fallback).sqrMagnitude > 0.25f * 0.25f) { how = $"점 평균(꼭짓점이 {(v - fallback).magnitude:F2}m 멀다)"; return fallback; }
+        how = "꼭짓점";
+        return v;
     }
 
     /// <summary>순서대로 재는 흐름의 나머지 표시 — 진행 줄 · 바닥의 3축 · 안내 음성 · 모니터로 보낼 상태.</summary>

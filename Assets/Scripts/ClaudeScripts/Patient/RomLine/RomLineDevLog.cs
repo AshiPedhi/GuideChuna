@@ -104,9 +104,10 @@ public static class RomLineDevLog
     private static bool Wanted(string msg)
     {
         if (msg.StartsWith(Upload, StringComparison.Ordinal))
-            return msg.IndexOf('★') >= 0 || msg.IndexOf(" — 보냄 ", StringComparison.Ordinal) >= 0;   // 실패 · 요약만
-        if (msg.StartsWith(Gauge, StringComparison.Ordinal))
-            return msg.IndexOf('★') >= 0;                                                              // 띄움 · 숨김은 뺀다
+            return msg.IndexOf('★') >= 0 || msg.IndexOf("보낸 판", StringComparison.Ordinal) >= 0
+                || msg.StartsWith(Upload + " 보냄 ", StringComparison.Ordinal);                         // 실패 · 건별 성공 · 요약(11-18 새 문장)
+        if (msg.StartsWith(Gauge, StringComparison.Ordinal))                                            // ★11-18 «띄움»(탭마다 한 줄 · 자리 · 중심 · 반지름)도 남긴다 —
+            return msg.IndexOf('★') >= 0 || msg.StartsWith(Gauge + " 띄움", StringComparison.Ordinal); //   자리 지적이 왔을 때 logcat이 밀려 근거가 없었다. 숨김은 뺀다
         if (!msg.StartsWith(Main, StringComparison.Ordinal)) return false;                               // 다른 출처는 오류만
 
         int o = Main.Length;
