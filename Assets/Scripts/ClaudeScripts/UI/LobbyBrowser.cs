@@ -102,20 +102,23 @@ public class LobbyBrowser : MonoBehaviour
     {
         SyncSearch();
 
-        // ★처음 켜질 때는 항상 '전체'(10-29 사용자 «처음 켜질 때 전체 탭 활성화»).
-        //   씬에 ROM진단 탭이 isOn=true로 저장돼 있어(10-29 실측) 그 탭으로 시작했다 — 저장 값과 상관없이 시작은 전체로 맞춘다.
+        // ★처음 켜질 때는 항상 'ROM진단'(11-18 사용자 «로비 시작할 때 ROM 탭 디폴트로»).
+        //   10-29엔 «처음 켜질 때 전체 탭»이었다 → 11-18 사용자 지시로 ROM진단으로 바꿨다.
+        //   씬에 저장된 isOn 값과 상관없이 시작 탭은 여기서 맞춘다(ROM 탭이 없으면 전체).
         //   두 번째부터(팝업 뒤 다시 켜질 때 등)는 고른 탭을 그대로 둔다.
         if (!startedOnce)
         {
             startedOnce = true;
-            CategoryTab first = FindAllTab();
+            CategoryTab first = FindCategoryTab(LobbyCategory.Rom) ?? FindAllTab();
             if (first != null && first.toggle != null)
             {
                 if (first.toggle.isOn) { ApplyFilter(first); Refresh(); }
                 else first.toggle.isOn = true;   // onValueChanged → OnTabSelected → Refresh (ToggleGroup이 나머지를 끈다)
-                Debug.Log($"[LobbyBrowser] 시작 탭 = 전체 ({name})");
+                Debug.Log($"[LobbyBrowser] 시작 탭 = {(first.isAllTab ? "전체" : first.category.ToString())} ({name})");
                 return;
             }
+            if (tabs != null && tabs.Length > 0)   // 탭 없는 LobbyBrowser(로비에 3개 · 11-18 실측)는 조용히
+                Debug.LogWarning($"[LobbyBrowser] ★시작 탭 못 찾음 — ROM · 전체 탭 둘 다 없다 ({name})");
         }
 
         // 현재 켜져있는 탭을 반영. 없으면 '전체' 탭을 켠다(리스너가 필터 적용).
@@ -147,6 +150,14 @@ public class LobbyBrowser : MonoBehaviour
         if (tabs != null)
             foreach (var t in tabs)
                 if (t != null && t.isAllTab) return t;
+        return null;
+    }
+
+    private CategoryTab FindCategoryTab(LobbyCategory category)
+    {
+        if (tabs != null)
+            foreach (var t in tabs)
+                if (t != null && !t.isAllTab && t.category == category) return t;
         return null;
     }
 
