@@ -262,7 +262,7 @@ let lastGuide = null, lastNote = null, lastMenu = null;
 function poll() {
   fetch('/state', { cache: 'no-store' }).then(r => r.json()).then(s => {
     // 11-13 같은 주소(:8090)를 추나 미러링과 XR-ROM이 번갈아 연다 — 다른 종류의 상태가 오면 그 쪽 페이지로 새로고침
-    if (s.page && s.page !== 'rom') { location.reload(); return; }
+    if (s.page && s.page !== 'rom') { pageSwitch(); return; }
     $('connBox').style.display = 'none';
     $('track').textContent = s.calib ? '보정 중' : (s.tracked ? '추적 중' : '★놓침');
     if (s.title && $('title').textContent !== s.title) { $('title').textContent = s.title; document.title = s.title; }
@@ -508,6 +508,31 @@ function recSave() {
   recBtn.textContent = '영상 녹화'; recBtn.classList.remove('recOn');
 }
 recBtn.onclick = () => { if (rec) rec.stop(); else recBegin(); };
+
+// ★11-18 사용자 «영상 열심히 녹화했는데» — XR-ROM ↔ 로비로 넘어가면 같은 주소가 다른 페이지가 되어 새로고침했고,
+//   메모리에만 있던 녹화가 통째로 버려졌다. → 녹화 중이면 먼저 파일로 저장하고 새로고침한 뒤, 새 페이지에서 녹화를 저절로 다시 시작한다(파일 두 개로 나뉜다).
+let switching = false;
+function pageSwitch() {
+  if (switching) return;
+  switching = true;
+  if (rec && rec.state !== 'inactive') {
+    try { sessionStorage.setItem('recResume', '1'); } catch (e) {}
+    rec.onstop = () => { recSave(); setTimeout(() => location.reload(), 800); };   // 다운로드가 시작될 틈을 준다
+    rec.stop();
+    console.log('[관제] 화면이 바뀜 — 녹화를 저장하고 새로고침');
+  } else location.reload();
+}
+(function recResume() {
+  let want = false;
+  try { want = sessionStorage.getItem('recResume') === '1'; sessionStorage.removeItem('recResume'); } catch (e) {}
+  if (!want) return;
+  const t0 = Date.now();
+  const iv = setInterval(() => {
+    if (rec) { clearInterval(iv); return; }
+    if (recSrc()) { clearInterval(iv); recBegin(); console.log('[관제] 화면이 바뀐 뒤 녹화를 이어서 시작'); }
+    else if (Date.now() - t0 > 30000) { clearInterval(iv); $('sent').textContent = '★녹화를 이어서 못 했다 — 영상이 30초 안에 안 왔다. [영상 녹화]를 눌러 주세요'; }
+  }, 500);
+})();
 
 // ── 측정값 저장(10-22 사용자 지시) — 결과표 값만(헤드셋이 /csv로 준다). 파일 이름은 녹화와 같은 꼴: 실습명_사용자명(없으면 뺌)_날짜_시각.csv
 $('saveCsv').onclick = async () => {
