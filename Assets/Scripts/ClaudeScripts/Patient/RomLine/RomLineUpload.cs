@@ -21,7 +21,7 @@ using UnityEngine;
 ///        중간에 끊겨도 보낸 건은 다시 안 보낸다. 세 건이 다 가면 판의 파일들을 <c>upload_queue/sent/</c>로 옮긴다(최근 100판 보관).
 ///        HTTP 오류 · 시간 초과 = 망 문제 → 남겨 두고 다음에(그 자리에서 멈춘다). 서버가 «Fail»로 답함 = 다시 보내도 같다 → <c>failed/</c>로 옮긴다.
 ///        로그인 정보가 없는 판(orgID · userId 없음)은 서버가 받지 않는다 → <c>nologin/</c>으로 옮긴다.
-///   ★전송 스위치는 기본 <b>꺼짐</b>이다 — 서버 쪽 동작을 기기에서 «Success»로 확인한 뒤 켠다. 큐 파일은 꺼져 있어도 쌓인다.
+///   ★전송 스위치는 11-20부터 <b>켜짐</b>이다(11-18 기기 Success 확인). 큐 파일은 꺼져 있어도 쌓인다 — 끄면 기기에 남았다가 켠 판에서 한꺼번에 나간다.
 ///     켜기: <see cref="ServerReady"/>를 true로 바꿔 빌드하거나, 시험은 <c>adb shell setprop debug.coco.xrrom.upload 1</c> + 앱 재시작.
 ///   로그 [XR-ROM 전송].
 /// </summary>
@@ -34,7 +34,7 @@ public static class RomLineUpload
     public const string CompetencyUnit = "ROM측정";
     public const string LearnModule = "경추ROM진단(XR)";
     public const string LogType = "XR-ROM";                          // logdata 명세 «XR-ROM/VR-ROM»
-    private static readonly bool ServerReady = false;       // ★기기에서 Success를 본 뒤 true(const로 두면 «접근할 수 없는 코드» 경고)
+    private static readonly bool ServerReady = true;        // ★11-20 켬(11-18 기기 Success 확인 · 앱랩 1.45가 꺼진 채 배포돼 11-19부터 안 올라감) — 끄려면 false(const로 두면 «접근할 수 없는 코드» 경고)
     private const int MaxQueueFiles = 300;                  // 오래된 것부터 버린다(기기 저장 공간)
     private const int MaxSentKept = 100;                    // 보낸 판 보관 수(sent/)
     private const int LearnLevel2Max = 1000;                // 서버 learnLevel2 VARCHAR(1000)
