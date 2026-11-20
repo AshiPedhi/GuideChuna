@@ -38,7 +38,7 @@ public static class RomLineDevLog
     /// <summary>남긴다(★로 시작하는 줄은 Drop에 없으면 모두 남는다).</summary>
     private static readonly string[] Keep =
     {
-        "취소", "이 탭 지우기", "동작 지우기", "지울 값 고르기", "리셋", "받지 않음", "나가기",
+        "취소", "이 탭 지우기", "리셋", "받지 않음", "나가기",
         "확인 —",
         "쓰는 컨트롤러", "반대쪽 컨트롤러",
         "끝점 보정", "끝점 저장",
