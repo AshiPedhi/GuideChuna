@@ -224,10 +224,15 @@ public class RomLineSession : MonoBehaviour
     private int settingsTab;
     private bool confirmWait;             // 동작 하나(세 직선)를 다 찍었다 — A/X(확인)를 기다린다
     private readonly bool[] confirmed = new bool[6];   // 동작마다 확인까지 마쳤는가
+    // ★11-20 사용자 지시: 측정 탭의 B 길게 = 지울 값 고르기(앞 동작 · 뒤 동작 · 둘 다) — 종전엔 바로 그 탭의 두 동작을 같이 지웠다.
+    //   스틱 ◀▶ : 고르기(끝에서 순환) · 트리거 : 지우기 · B : 취소. 한 동작만 지우면 그 동작부터 다시 잰다(남긴 동작 값은 그대로).
+    private bool clearAsk;
+    private int clearCursor;              // 0 = 그 탭의 앞 동작 · 1 = 뒤 동작 · 2 = 둘 다
+    private static readonly string[] ClearAllName = { "둘 다" };
     private bool axesAsk;                 // «축 다시 잡기»를 불렀다(스틱 누름) — 스틱을 밀면 잡는다
     private float axesAskStart;
     private const float AxesAskSeconds = 8f;
-    private float undoHoldStart = -1f;    // B/Y — 짧게 : 직선 취소(뗄 때), 길게 : 이 탭 지우기
+    private float undoHoldStart = -1f;    // B/Y — 짧게 : 직선 취소(뗄 때 · 기록한 동작은 안 지움), 길게 : 지울 값 고르기(11-20)
     private bool undoHoldFired;
     private const float ResetHoldSeconds = 1.0f;
 
@@ -665,7 +670,7 @@ public class RomLineSession : MonoBehaviour
         bool triggerDown = tipValid && prevTrigger < 0.55f && trigger >= 0.55f;
         prevTrigger = trigger;
 
-        // B/Y — 짧게 눌렀다 떼면 «직선 취소», 1초 누르고 있으면 «이 탭 지우기». 길게 누르기와 겹치므로 취소는 뗄 때 듣는다.
+        // B/Y — 짧게 눌렀다 떼면 «직선 취소», 1초 누르고 있으면 «지울 값 고르기»(11-20 · 종전 «이 탭 지우기»). 길게 누르기와 겹치므로 취소는 뗄 때 듣는다.
         //   ★버튼 상태는 여기서 매 프레임 본다(아래의 추적 조건으로 일찍 돌아가도 누름이 다음으로 밀려 엉뚱한 때 듣지 않게).
         //     그 프레임에 아래까지 못 가면 그 누름은 버린다.
         bool undoTap = false, undoLong = false;
@@ -723,6 +728,9 @@ public class RomLineSession : MonoBehaviour
         // ── 홈 메뉴(11-17 시안 V0.4) — 스틱 위아래 · 트리거(ROM = 측정 탭으로 · 나머지 = 확인 안내) · 확인 안내 중 트리거 / B ──
         if (home && HandleHomeMenu(stick, stickPush, triggerDown, undoTap || undoLong)) return;
 
+        // ── 지울 값 고르기(11-20) — 떠 있는 동안 다른 입력(A · 탭 이동 · 점 찍기)은 받지 않는다 ──
+        if (clearAsk) { HandleClearAsk(stick, stickPush, triggerDown, undoTap || undoLong); return; }
+
         // ── A/X — ★10-14 사용자 지시: 탭 창(A로 여닫기)을 없앴다. 측정 확인은 트리거(10-13, Mark) ──
         if (aDown)
         {
@@ -741,9 +749,9 @@ public class RomLineSession : MonoBehaviour
             }
             else if (undoLong)
             {
-                Debug.Log($"[선실측] B/Y 길게({ResetHoldSeconds:F1}초) — {(freeMode ? "이 방식의 점 지우기(자유 측정)" : "이 탭 지우기")}");
+                Debug.Log($"[선실측] B/Y 길게({ResetHoldSeconds:F1}초) — {(freeMode ? "이 방식의 점 지우기(자유 측정)" : "지울 값 고르기")}");
                 Buzz(0.12f, 0.8f);
-                if (freeMode) FreeClear(); else ResetTab(CurTab, "B/Y 길게");
+                if (freeMode) FreeClear(); else OpenClearAsk("B/Y 길게");
             }
             else Undo();
             return;
@@ -976,8 +984,8 @@ public class RomLineSession : MonoBehaviour
         if (confirmWait) { if (Time.unscaledTime - waitSince >= ConfirmGuard) Confirm("트리거"); return; }
         if (TabComplete(CurTab))
         {
-            Deny(Done ? "측정이 끝났다 — 다시 재려면 홈 메뉴 «측정값 초기화» · 그 탭만이면 B 길게 : 이 탭 지우기"
-                      : $"{GuidedTabName[CurTab]} 탭은 다 쟀다 — 스틱으로 다른 탭을 고르거나 B 길게로 이 탭을 지운다");
+            Deny(Done ? "측정이 끝났다 — 다시 재려면 홈 메뉴 «측정값 초기화» · 한 동작만이면 B 길게 : 지우기"
+                      : $"{GuidedTabName[CurTab]} 탭은 다 쟀다 — 스틱으로 다른 탭을 고르거나 B 길게로 지울 값을 고른다");
             return;
         }
 
@@ -1219,6 +1227,9 @@ public class RomLineSession : MonoBehaviour
             int tab = CurTab;
             int g = confirmWait || TabComplete(tab) ? group : group - 1;   // 마지막으로 다 찍은 직선
             if (g < GroupOf(tab * 2, 0) || !HasLine(g)) { Deny("지울 직선이 없다"); return; }
+            // ★11-20 사용자 지시: 기록(확인 트리거)한 값은 B 짧게로 풀리지 않는다 — 본인이 보고 기록한 값이다. 지우려면 B 길게 → 고르기 → 트리거.
+            //   종전엔 다음 동작의 첫 점 전에 B를 누르면 앞 동작의 압박선이 지워지며 기록이 풀렸다(group - 1).
+            if (confirmed[MotionOf(g)]) { Deny($"{MotionName[MotionOf(g)]}은 기록한 값이라 B 짧게로 지우지 않는다 — 지우려면 B 길게"); return; }
             int st = GroupStart(g);
             has[st] = has[st + 1] = false;
             hasExtra[g] = false;
@@ -1227,16 +1238,13 @@ public class RomLineSession : MonoBehaviour
             confirmWait = false;
             group = g;
             Debug.Log($"[선실측] 취소 — 직선 {GroupTitle(g)} → 그 직선부터 다시 찍는다");
-            // ★11-20 사용자 지시: 기록(확인 트리거)한 값은 B 짧게로 풀리지 않는다 — 본인이 보고 기록한 값이다. 지우려면 B 길게 → 고르기 → 트리거.
-            //   종전엔 다음 동작의 첫 점 전에 B를 누르면 앞 동작의 압박선이 지워지며 기록이 풀렸다(group - 1).
-            if (confirmed[MotionOf(g)]) { Deny($"{MotionName[MotionOf(g)]}은 기록한 값이라 B 짧게로 지우지 않는다 — 지우려면 B 길게"); return; }
         }
         noteText = "";
         Play(sndUndo);
         dirty = true;
     }
 
-    private string LockText() => $"{GuidedTabName[CurTab]} 탭을 재는 중이다 — 다 잰 뒤에 옮긴다(그만두려면 B 길게 : 이 탭 지우기)";
+    private string LockText() => $"{GuidedTabName[CurTab]} 탭을 재는 중이다 — 다 잰 뒤에 옮긴다(그만두려면 B 길게 : 지우기)";
 
     /// <summary>탭을 옮긴다 — top 0 홈 · 1 굴곡·신전 · 2 측굴 · 3 회전 · 4 자유 측정(10-14). 재는 중인 탭이 있으면 받지 않는다(false).</summary>
     private bool GoTab(int top, string why)
@@ -1245,6 +1253,7 @@ public class RomLineSession : MonoBehaviour
         if (top < 0 || top > LastTop) return false;   // 10-16: 자유 측정을 끄면 4는 없다
         if (TabLocked) { Deny(LockText()); return false; }
         menuAsk = false;   // 11-17: 탭을 옮기면 확인 안내는 닫힌다(홈에 다시 오면 ROM부터 — GoHome)
+        clearAsk = false;  // 11-20: 지울 값 고르기도 닫는다
         if (top == 0) { GoHome(why); return true; }
         home = false;
         if (top == 4) { SetFreeMode(true); return true; }
@@ -1258,6 +1267,7 @@ public class RomLineSession : MonoBehaviour
     {
         SetFreeMode(false);
         home = true;
+        clearAsk = false;
         noteText = "";
         ResetMenu("홈");   // ★11-17 V0.4: 홈에 올 때마다 ROM을 고른 목록(결과 창이 뜬 뒤 포함)
         Debug.Log($"[선실측] 탭 → 홈 ({why})");
@@ -1877,12 +1887,95 @@ public class RomLineSession : MonoBehaviour
         dirty = true;
     }
 
+    /// <summary>동작 m에 지울 것이 있나 — 기록했거나 직선이 하나라도 있다.</summary>
+    private bool MotionHasData(int m)
+    {
+        if (confirmed[m]) return true;
+        for (int ph = 0; ph < 3; ph++) if (HasLine(GroupOf(m, ph))) return true;
+        return false;
+    }
+
+    /// <summary>측정 탭의 B 길게 — 지울 값 고르기를 연다(11-20). 지울 것이 없으면 알림만.</summary>
+    private void OpenClearAsk(string why)
+    {
+        int tab = CurTab;
+        bool d0 = MotionHasData(tab * 2), d1 = MotionHasData(tab * 2 + 1);
+        if (!d0 && !d1) { Deny($"{GuidedTabName[tab]} 탭에는 지울 값이 없다"); return; }
+        clearAsk = true;
+        clearCursor = d0 ? 0 : 1;   // 사용자 시안: 앞 동작부터(값이 있는 쪽)
+        Debug.Log($"[선실측] 지울 값 고르기 — 열림 · {GuidedTabName[tab]} · 커서 {ClearOptionName(tab, clearCursor)} ({why})");
+        Play(sndPress);
+        dirty = true;
+    }
+
+    private string ClearOptionName(int tab, int i) => i < 2 ? MotionName[tab * 2 + i] : ClearAllName[0];
+
+    /// <summary>지울 값 고르기 중의 입력 — 스틱 ◀▶ 고르기(순환) · 트리거 지우기 · B 취소. 나머지는 받지 않는다.</summary>
+    private void HandleClearAsk(Vector2 stick, bool stickPush, bool triggerDown, bool bPressed)
+    {
+        int tab = CurTab;
+        if (stickPush)
+        {
+            stickReady = false;
+            if (Mathf.Abs(stick.x) > 0.7f && Mathf.Abs(stick.y) < 0.5f)
+            {
+                clearCursor = (clearCursor + (stick.x > 0f ? 1 : 2)) % 3;
+                Debug.Log($"[선실측] 지울 값 고르기 — 커서 → {ClearOptionName(tab, clearCursor)}");
+                Play(sndPress);
+                dirty = true;
+            }
+            return;
+        }
+        if (bPressed)
+        {
+            clearAsk = false;
+            Debug.Log("[선실측] 지울 값 고르기 — 취소(B)");
+            Play(sndUndo);
+            dirty = true;
+            return;
+        }
+        if (!triggerDown) return;
+        if (clearCursor < 2 && !MotionHasData(tab * 2 + clearCursor)) { Deny($"{MotionName[tab * 2 + clearCursor]}에는 지울 값이 없다"); return; }
+        clearAsk = false;
+        Buzz(0.12f, 0.8f);
+        if (clearCursor == 2) ResetTab(tab, "B 길게 · 둘 다");
+        else ResetMotion(tab * 2 + clearCursor, "B 길게");
+    }
+
+    /// <summary>동작 하나(세 직선)만 지우고 그 동작부터 다시 잰다(11-20 사용자 지시) — 같은 탭의 다른 동작 값은 그대로 둔다.</summary>
+    private void ResetMotion(int m, string why)
+    {
+        int tab = m / 2;
+        if (index > 0) has[GroupStart(group)] = false;   // 찍다 만 점은 버린다(Resume과 같다)
+        for (int ph = 0; ph < 3; ph++)
+        {
+            int g = GroupOf(m, ph), st = GroupStart(g);
+            has[st] = has[st + 1] = false;
+            hasExtra[g] = false;
+        }
+        ClearResult(m * 2);
+        ClearResult(m * 2 + 1);
+        confirmed[m] = false;
+        group = GroupOf(m, 0);   // 사용자 결정: 지운 동작부터 — 남긴 동작이 덜 끝났으면 이 동작을 기록한 뒤 Resume이 그리로 간다
+        index = 0;
+        confirmWait = false;
+        noteText = "";
+        if (lastConfirmedTab == tab && !confirmed[tab * 2] && !confirmed[tab * 2 + 1]) lastConfirmedTab = -1;   // 공간 각도기(11-16)
+        if (resultOn) resultOffWhy = "동작 지우기 · " + MotionName[m];   // 결과 창(11-17)
+        Debug.Log($"[선실측] 동작 지우기 — {MotionName[m]} · {MotionName[m ^ 1]}은 그대로({(confirmed[m ^ 1] ? "기록됨" : "기록 전")}) → {MotionName[m]}부터 다시 ({why})");
+        SaveBaselineIfPractice("동작 지우기");
+        SaveUpload("동작 지우기");
+        Play(sndUndo);
+        dirty = true;
+    }
+
     /// <summary>전체 측정 결과를 지운다 — 순서 측정의 18직선과 자유 측정의 선 전부. 기록 파일(CSV)의 줄은 남는다. 굴곡 · 중립으로 돌아간다.</summary>
     private void ResetAll(string why)
     {
         for (int i = 0; i < PointCount; i++) has[i] = false;
         for (int i = 0; i < GroupCount; i++) hasExtra[i] = false;
         for (int i = 0; i < 6; i++) confirmed[i] = false;
+        clearAsk = false;        // 11-20
         lastConfirmedTab = -1;   // 공간 각도기(11-16)
         if (resultOn) resultOffWhy = "측정값 초기화 · " + why;   // 결과 창(11-17)
         frame = axes;   // 고정 3축은 그대로다
@@ -2306,6 +2399,20 @@ public class RomLineSession : MonoBehaviour
                                      : "스틱 ▲▼ : 고르기 · ◀▶ : 탭 이동 · Meta 버튼 길게 : 뷰 재설정";
             }
         }
+        else if (clearAsk)
+        {
+            // ★11-20 지울 값 고르기 — 안내 상자에 질문 + 세 칸(고른 칸 노랑 ▶ · 나머지 회색) · 아랫줄 조작
+            var sbClear = new StringBuilder(160);
+            sbClear.Append(AskOpen).Append("어느 값을 지울까요?").Append(AskClose).Append('\n');
+            for (int i = 0; i < 3; i++)
+            {
+                if (i > 0) sbClear.Append("   ");
+                sbClear.Append(i == clearCursor ? "<color=#FFF233>▶" : "<color=#A9B0BA>").Append(ClearOptionName(tab, i)).Append("</color>");
+            }
+            guide = sbClear.ToString();
+            forMonitor = instruction = $"{GuidedTabName[tab]} · 어느 값을 지울까요? [{ClearOptionName(tab, clearCursor)}] — 스틱 ◀▶ : 고르기 · 트리거 : 지우기 · B : 취소";
+            if (guideNote.Length == 0) guideNote = "스틱 ◀▶ : 고르기 · 트리거 : 지우기 · B : 취소";
+        }
         // ★10-14 사용자 정정: 여섯 동작을 다 잰 뒤에도 각 탭에서는 그 탭의 기록을 보인다 — 종전에는 «측정 완료» 한 줄로 덮였다(Done 분기가 아래 «다 잰 탭» 분기보다 앞이었다).
         else if (confirmWait)
         {
@@ -2324,7 +2431,7 @@ public class RomLineSession : MonoBehaviour
             int first = tab * 2, second = tab * 2 + 1;
             forMonitor = instruction = $"{GuidedTabName[tab]} 측정 완료";
             guide = "<color=#73E68C>" + GuidedTabName[tab] + " 완료</color>\n" + RecordLine(first) + "\n" + RecordLine(second);
-            if (guideNote.Length == 0) guideNote = "B 길게 : 이 탭 지우기";
+            if (guideNote.Length == 0) guideNote = "B 길게 : 지우기";
         }
         else
         {

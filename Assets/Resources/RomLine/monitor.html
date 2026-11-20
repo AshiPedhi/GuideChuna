@@ -197,7 +197,7 @@ function demoState() {
                  : [R(26.8, 39.3), R(41.5, 52.0), R(22.4, 30.1), R(20.0, 33.0), R(30.0, 55.0), R(48.2, 61.7)],
     mode:'guided', top:demoTab + 1, topTabs:['홈','굴곡 · 신전','측굴','회전','3점 측정'], tab:demoTab, tabs:['굴곡·신전','측굴','회전'], counts:[0,0,0],
     instruction:conf ? ['굴곡을 다 쟀습니다 — 트리거 = 확인 → 신전', '좌측굴을 다 쟀습니다 — 트리거 = 확인 → 회전', '우회전을 다 쟀습니다 — 트리거 = 확인 → 좌회전'][demoTab] : d.instruction,
-    note:conf ? '고치려면  B = 직선 취소 · B 길게 = 이 탭 지우기' : '환자 정면을 바닥 화살표에 맞추세요 · 두 점은 늘 같은 순서로',
+    note:conf ? '고치려면  B = 직선 취소 · B 길게 = 지울 값 고르기(기록한 값은 B 짧게로 안 지워짐)' : '환자 정면을 바닥 화살표에 맞추세요 · 두 점은 늘 같은 순서로',
     axesOn:true, planeOn:true, plane:d.plane, tracked:true, calib:false, tipOffset:[-8,6,32], url:'http://192.168.0.12:8090', csv:9, t:t,
     tip:[d.tip[0] + w, d.tip[1], d.tip[2]], eye:[0, 1.0, 1.0], lines:d.lines, pending:null };
 }
