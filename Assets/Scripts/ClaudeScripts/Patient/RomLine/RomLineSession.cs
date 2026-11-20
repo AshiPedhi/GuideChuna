@@ -229,17 +229,6 @@ public class RomLineSession : MonoBehaviour
     private bool clearAsk;
     private int clearCursor;              // 0 = 그 탭의 앞 동작 · 1 = 뒤 동작 · 2 = 둘 다
     private static readonly string[] ClearAllName = { "둘 다" };
-    // ★11-20 사용자 지시: 실습 모드는 측정 전에 자세정렬을 한 문장씩 — VR 경추ROM과 같은 문구 · 나레이션(CSV «자세정렬» 행을 그대로 읽는다 → VR을 고치면 같이 바뀐다).
-    //   트리거 : 다음 · B : 이전(첫 문장에서 B = 홈으로) · 마지막 문장에서 트리거 = 원래 가려던 측정 탭으로. 판마다 한 번(측정값 초기화하면 다시) · 평가는 띄우지 않는다.
-    private const string PostureCsv = "Scenarios/경추ROM측정";
-    private const string PostureStepName = "자세정렬";
-    private static readonly string[] NarrationDirs = { "Narrations/Beginner/경추ROM측정/", "Narrations/Intermediate/경추ROM측정/", "Narrations/Advanced/" };
-    private readonly List<string> postureText = new List<string>();
-    private readonly List<string> postureVoice = new List<string>();
-    private int postureStep = -1;         // 보이는 중이면 0 ~ 문장 수 - 1
-    private int postureTargetTop;         // 다 읽은 뒤 들어갈 탭(GoTab의 top)
-    private bool postureDone;             // 이 판에서 다 읽었다
-    private AudioSource narrSrc;
     private bool axesAsk;                 // «축 다시 잡기»를 불렀다(스틱 누름) — 스틱을 밀면 잡는다
     private float axesAskStart;
     private const float AxesAskSeconds = 8f;
@@ -733,14 +722,6 @@ public class RomLineSession : MonoBehaviour
             }
             else if (aDown || undoTap || undoLong || triggerDown) SetAxesAsk(false, "다른 버튼");
             else if (Time.unscaledTime - axesAskStart > AxesAskSeconds) SetAxesAsk(false, "시간이 다 됐다");
-            return;
-        }
-
-        // ── 자세정렬(11-20 · 실습만) — 떠 있는 동안 트리거 · B만 듣는다 ──
-        if (postureStep >= 0)
-        {
-            if (stickPush) stickReady = false;
-            HandlePosture(triggerDown, undoTap || undoLong);
             return;
         }
 
@@ -1271,13 +1252,6 @@ public class RomLineSession : MonoBehaviour
         if (top == CurTop) return true;
         if (top < 0 || top > LastTop) return false;   // 10-16: 자유 측정을 끄면 4는 없다
         if (TabLocked) { Deny(LockText()); return false; }
-        if (postureStep >= 0) { postureStep = -1; StopNarration(); Debug.Log($"[선실측] 자세정렬 — 다른 길로 탭 이동({why}) · 닫음"); }   // 모니터 명령 등
-        // 11-20: 실습 판의 첫 측정 탭 진입 전에 자세정렬(문장이 없으면 건너뛴다 — 로그로 남긴다)
-        if (top >= 1 && top <= 3 && !evalMode && !postureDone && postureStep < 0 && postureText.Count > 0)
-        {
-            StartPosture(top, why);
-            return true;
-        }
         menuAsk = false;   // 11-17: 탭을 옮기면 확인 안내는 닫힌다(홈에 다시 오면 ROM부터 — GoHome)
         clearAsk = false;  // 11-20: 지울 값 고르기도 닫는다
         if (top == 0) { GoHome(why); return true; }
@@ -1913,138 +1887,6 @@ public class RomLineSession : MonoBehaviour
         dirty = true;
     }
 
-    // ── 자세정렬(11-20) ─────────────────────────────────────────────
-    /// <summary>VR 경추ROM CSV의 «자세정렬» 행(subStep 순)을 읽는다 — 문구 · 나레이션 이름. 시작할 때 한 번.</summary>
-    private void LoadPosture()
-    {
-        postureText.Clear();
-        postureVoice.Clear();
-        var asset = Resources.Load<TextAsset>(PostureCsv);
-        if (asset == null) { Debug.LogWarning($"[선실측] ★자세정렬 — CSV {PostureCsv} 없음 · 자세정렬 없이 바로 측정한다"); return; }
-        string[] lines = asset.text.Replace("\r", "").Split('\n');
-        if (lines.Length < 2) return;
-        List<string> head = SplitCsvLine(lines[0].TrimStart('﻿'));
-        int cPhase = head.IndexOf("phase"), cStep = head.IndexOf("stepName"), cSub = head.IndexOf("subStepNo"),
-            cText = head.IndexOf("textInstruction"), cVoice = head.IndexOf("voiceInstruction");
-        if (cStep < 0 || cText < 0) { Debug.LogWarning("[선실측] ★자세정렬 — CSV 머리줄에 stepName/textInstruction 없음"); return; }
-        var rows = new List<KeyValuePair<int, int>>();   // (subStepNo, 줄 번호)
-        var cells = new List<List<string>>();
-        for (int i = 1; i < lines.Length; i++)
-        {
-            if (lines[i].Length == 0) continue;
-            List<string> c = SplitCsvLine(lines[i]);
-            if (c.Count <= cText || c[cStep] != PostureStepName) continue;
-            if (cPhase >= 0 && c.Count > cPhase && c[cPhase] != "교육") continue;
-            int sub = cSub >= 0 && c.Count > cSub && int.TryParse(c[cSub], out int s) ? s : i;
-            rows.Add(new KeyValuePair<int, int>(sub, cells.Count));
-            cells.Add(c);
-        }
-        rows.Sort((a, b) => a.Key.CompareTo(b.Key));
-        foreach (var r in rows)
-        {
-            List<string> c = cells[r.Value];
-            if (c[cText].Length == 0) continue;
-            postureText.Add(c[cText]);
-            postureVoice.Add(cVoice >= 0 && c.Count > cVoice ? c[cVoice] : "");
-        }
-        Debug.Log($"[선실측] 자세정렬 — 문장 {postureText.Count}개 · 나레이션 {string.Join(", ", postureVoice)}");
-    }
-
-    /// <summary>CSV 한 줄을 칸으로 — 따옴표 안의 쉼표 · 겹따옴표("")를 처리한다.</summary>
-    private static List<string> SplitCsvLine(string line)
-    {
-        var cells = new List<string>();
-        var sb = new StringBuilder();
-        bool quoted = false;
-        for (int i = 0; i < line.Length; i++)
-        {
-            char ch = line[i];
-            if (quoted)
-            {
-                if (ch == '"') { if (i + 1 < line.Length && line[i + 1] == '"') { sb.Append('"'); i++; } else quoted = false; }
-                else sb.Append(ch);
-            }
-            else if (ch == '"') quoted = true;
-            else if (ch == ',') { cells.Add(sb.ToString()); sb.Length = 0; }
-            else sb.Append(ch);
-        }
-        cells.Add(sb.ToString());
-        return cells;
-    }
-
-    private void StartPosture(int top, string why)
-    {
-        menuAsk = false;
-        postureTargetTop = top;
-        postureStep = 0;
-        Debug.Log($"[선실측] 자세정렬 — 시작 · 다 읽으면 {TopName(top)}로 ({why})");
-        PlayPostureVoice();
-        Play(sndPress);
-        dirty = true;
-    }
-
-    /// <summary>자세정렬 중의 입력 — 트리거 : 다음(마지막이면 측정 탭으로) · B : 이전(첫 문장이면 홈으로).</summary>
-    private void HandlePosture(bool triggerDown, bool bPressed)
-    {
-        if (triggerDown)
-        {
-            if (postureStep < postureText.Count - 1)
-            {
-                postureStep++;
-                Debug.Log($"[선실측] 자세정렬 — 다음 → {postureStep + 1}/{postureText.Count}");
-                PlayPostureVoice();
-                Play(sndPress);
-                dirty = true;
-                return;
-            }
-            postureStep = -1;
-            postureDone = true;
-            StopNarration();
-            Debug.Log($"[선실측] 자세정렬 — 끝(트리거) → {TopName(postureTargetTop)}");
-            Buzz(0.06f, 0.6f);
-            GoTab(postureTargetTop, "자세정렬 끝");
-            dirty = true;
-            return;
-        }
-        if (!bPressed) return;
-        if (postureStep > 0)
-        {
-            postureStep--;
-            Debug.Log($"[선실측] 자세정렬 — 이전 → {postureStep + 1}/{postureText.Count}");
-            PlayPostureVoice();
-        }
-        else
-        {
-            postureStep = -1;
-            StopNarration();
-            Debug.Log("[선실측] 자세정렬 — 취소(B) → 홈 메뉴");
-        }
-        Play(sndUndo);
-        dirty = true;
-    }
-
-    private void PlayPostureVoice()
-    {
-        StopNarration();
-        if (narrSrc == null || postureStep < 0 || postureStep >= postureVoice.Count) return;
-        string name = postureVoice[postureStep];
-        if (string.IsNullOrEmpty(name)) return;
-        AudioClip clip = null;
-        foreach (string dir in NarrationDirs)
-        {
-            clip = Resources.Load<AudioClip>(dir + name);
-            if (clip != null) break;
-        }
-        if (clip == null) { Debug.LogWarning($"[선실측] ★자세정렬 — 나레이션 «{name}» 없음(무음)"); return; }
-        narrSrc.clip = clip;
-        narrSrc.Play();
-    }
-
-    private void StopNarration()
-    {
-        if (narrSrc != null && narrSrc.isPlaying) narrSrc.Stop();
-    }
-
     /// <summary>동작 m에 지울 것이 있나 — 기록했거나 직선이 하나라도 있다.</summary>
     private bool MotionHasData(int m)
     {
@@ -2134,9 +1976,6 @@ public class RomLineSession : MonoBehaviour
         for (int i = 0; i < GroupCount; i++) hasExtra[i] = false;
         for (int i = 0; i < 6; i++) confirmed[i] = false;
         clearAsk = false;        // 11-20
-        postureDone = false;     // 11-20: 초기화하면 자세정렬을 다시 거친다
-        postureStep = -1;
-        StopNarration();
         lastConfirmedTab = -1;   // 공간 각도기(11-16)
         if (resultOn) resultOffWhy = "측정값 초기화 · " + why;   // 결과 창(11-17)
         frame = axes;   // 고정 3축은 그대로다
@@ -2548,16 +2387,6 @@ public class RomLineSession : MonoBehaviour
                 forMonitor = instruction = "끝점 보정 중 — 트리거 : 끝";
                 guide = "<color=#FFF233>끝점 보정 중</color>\n" + SubInfo + "트리거 : 끝</size>";
             }
-            else if (postureStep >= 0)
-            {
-                // ★11-20 자세정렬(실습) — VR 경추ROM과 같은 문구를 한 문장씩
-                int n = postureText.Count;
-                bool last = postureStep == n - 1;
-                string keys = (last ? "트리거 : 측정 시작" : "트리거 : 다음") + " · B : " + (postureStep == 0 ? "홈으로" : "이전");
-                forMonitor = instruction = $"자세정렬 {postureStep + 1}/{n} — {postureText[postureStep]} · {keys}";
-                guide = AskOpen + "자세정렬 " + (postureStep + 1) + " / " + n + AskClose + "\n" + postureText[postureStep];
-                if (guideNote.Length == 0) guideNote = keys;
-            }
             else
             {
                 // ★11-17 시안 V0.4: 홈 = 메뉴(목록 + 설명 상자 — 컨트롤러UI는 view.SetHomeMenu, 아래). 벽면 안내 띠 · 관제 페이지는 한 줄(동기화 A).
@@ -2615,7 +2444,7 @@ public class RomLineSession : MonoBehaviour
         }
         view.SetTip(tipText);
         view.SetGuide(guide, guideNote);
-        bool menuOn = home && !calibrating && postureStep < 0;   // 11-20: 자세정렬 중엔 메뉴 상자를 내린다
+        bool menuOn = home && !calibrating;
         view.SetHomeMenu(menuOn ? menuCursor : -1, MenuLabel, menuOn ? MenuDesc(menuCursor, menuAsk) : "",
                          menuOn ? (menuAsk ? MenuAskHint : MenuListHint) : "", menuAsk);
         RefreshGuidedExtras(tab, forMonitor, note, guide, guideNote);
@@ -3133,10 +2962,6 @@ public class RomLineSession : MonoBehaviour
         audioSrc = gameObject.AddComponent<AudioSource>();
         audioSrc.playOnAwake = false;
         audioSrc.spatialBlend = 0f;
-        narrSrc = gameObject.AddComponent<AudioSource>();   // 11-20 자세정렬 나레이션 — 다음 문장으로 넘기면 끊어야 해서 따로 둔다
-        narrSrc.playOnAwake = false;
-        narrSrc.spatialBlend = 0f;
-        LoadPosture();
         sndMark = Tone("찍음", 880f, 1320f, 0.11f);
         sndUndo = Tone("취소", 700f, 440f, 0.09f);
         sndDeny = Tone("거부", 300f, 300f, 0.12f);
