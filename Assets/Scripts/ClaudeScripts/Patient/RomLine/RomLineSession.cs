@@ -1227,6 +1227,9 @@ public class RomLineSession : MonoBehaviour
             confirmWait = false;
             group = g;
             Debug.Log($"[선실측] 취소 — 직선 {GroupTitle(g)} → 그 직선부터 다시 찍는다");
+            // ★11-20 사용자 지시: 기록(확인 트리거)한 값은 B 짧게로 풀리지 않는다 — 본인이 보고 기록한 값이다. 지우려면 B 길게 → 고르기 → 트리거.
+            //   종전엔 다음 동작의 첫 점 전에 B를 누르면 앞 동작의 압박선이 지워지며 기록이 풀렸다(group - 1).
+            if (confirmed[MotionOf(g)]) { Deny($"{MotionName[MotionOf(g)]}은 기록한 값이라 B 짧게로 지우지 않는다 — 지우려면 B 길게"); return; }
         }
         noteText = "";
         Play(sndUndo);
