@@ -912,7 +912,58 @@ public class RomLineView
         guideLine.transform.localPosition = new Vector3(0f, y - lineH * 0.5f, -0.004f);
         guideNote.rectTransform.sizeDelta = new Vector2(GuideW - 0.02f, Mathf.Max(noteH, 0.001f));
         guideNote.transform.localPosition = new Vector3(0f, y - lineH - GuideNoteGap - noteH * 0.5f, -0.004f);
+        lockLineY = y - lineH * 0.5f;
+        lockLineH = lineH;
         PlaceGuideFrame();
+        PlaceGuideLock();
+    }
+
+    // ── 컨트롤러UI 잠금 덮개(11-23 사용자 지시 «박스에 잠금 표시 — 아까 탭 잠근 것처럼») ──
+    //   측정 전 개요 중 안내 상자의 윗줄 자리를 어두운 덮개 + 자물쇠(사각형 막대로 그린 도형 · KoPub 글자표를 타지 않는다) + «잠금»으로 덮는다.
+    //   아랫줄(나가기)은 덮개 밖에 남긴다. 덮개 크기 · 자리는 LayoutGuide가 윗줄에 맞춘다.
+    private Transform lockRoot, lockCover;
+    private readonly Transform[] lockIcon = new Transform[4];   // 몸통 · 고리 왼쪽 · 오른쪽 · 위
+    private TextMeshPro lockText;
+    private float lockLineY, lockLineH;
+
+    private void BuildGuideLock()
+    {
+        lockRoot = new GameObject("잠금 덮개").transform;
+        lockRoot.SetParent(guide, false);
+        lockCover = MakeQuad(lockRoot, "덮개", Vector2.zero, new Vector2(GuideW - 0.004f, 0.02f), new Color(0f, 0f, 0f, 0.72f), 4);
+        Color ic = new Color(0.949f, 0.953f, 0.961f, 1f);
+        lockIcon[0] = MakeQuad(lockRoot, "자물쇠 몸통", Vector2.zero, new Vector2(0.011f, 0.0085f), ic, 5);
+        lockIcon[1] = MakeQuad(lockRoot, "자물쇠 고리 왼쪽", Vector2.zero, new Vector2(0.0014f, 0.0055f), ic, 5);
+        lockIcon[2] = MakeQuad(lockRoot, "자물쇠 고리 오른쪽", Vector2.zero, new Vector2(0.0014f, 0.0055f), ic, 5);
+        lockIcon[3] = MakeQuad(lockRoot, "자물쇠 고리 위", Vector2.zero, new Vector2(0.0072f, 0.0014f), ic, 5);
+        lockText = MakeText(lockRoot, "잠금", Fs(PxGuideLine), TextAlignmentOptions.Left, 6, fontB);
+        lockText.color = ic;
+        lockText.rectTransform.sizeDelta = new Vector2(0.06f, Fs(PxGuideLine) * 0.2f);
+        lockRoot.gameObject.SetActive(false);
+    }
+
+    /// <summary>안내 상자 잠금 덮개를 켜고 끈다(측정 전 개요). 켜는 동안 윗줄 글은 세션이 비워 둔다(자리만 차지).</summary>
+    public void SetGuideLock(bool on)
+    {
+        if (lockRoot == null) BuildGuideLock();
+        if (lockRoot.gameObject.activeSelf != on) lockRoot.gameObject.SetActive(on);
+        if (on) PlaceGuideLock();
+    }
+
+    private void PlaceGuideLock()
+    {
+        if (lockRoot == null || !lockRoot.gameObject.activeSelf) return;
+        float h = Mathf.Max(lockLineH + GuidePad, 0.02f);
+        lockCover.localPosition = new Vector3(0f, lockLineY, -0.004f);
+        lockCover.localScale = new Vector3(GuideW - 0.004f, h, 1f);
+        float tw = lockText.GetPreferredValues("잠금").x;
+        float iconW = 0.011f, gap = 0.004f, total = iconW + gap + tw, x0 = -total * 0.5f;
+        float bodyY = lockLineY - 0.0018f;
+        lockIcon[0].localPosition = new Vector3(x0 + iconW * 0.5f, bodyY, -0.005f);
+        lockIcon[1].localPosition = new Vector3(x0 + iconW * 0.5f - 0.0029f, bodyY + 0.0062f, -0.005f);
+        lockIcon[2].localPosition = new Vector3(x0 + iconW * 0.5f + 0.0029f, bodyY + 0.0062f, -0.005f);
+        lockIcon[3].localPosition = new Vector3(x0 + iconW * 0.5f, bodyY + 0.0089f, -0.005f);
+        lockText.transform.localPosition = new Vector3(x0 + iconW + gap + 0.03f, lockLineY, -0.006f);
     }
 
     /// <summary>테두리 · 탭 줄 · 배터리를 지금 guideH에 맞춘다(안내 두 줄 · 홈 메뉴가 같이 쓴다).</summary>
