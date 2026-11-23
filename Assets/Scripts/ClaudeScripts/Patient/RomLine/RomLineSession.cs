@@ -2386,9 +2386,12 @@ public class RomLineSession : MonoBehaviour
         // 점 — 기준 둘은 늘, 그 밖은 지금 동작 것만.
         int motion = group == 0 || home ? -1 : MotionOf(Mathf.Min(group, GroupCount - 1));   // 홈에서는 공간에 아무것도 그리지 않는다(10-14)
         if (motion >= 0 && confirmed[motion]) motion = -1;   // ★10-14 사용자 지시: 측정을 마친(확인한) 동작의 선 · 점은 공간에서 싹 지운다(다 잰 탭에 남던 마지막 동작의 선)
+        int livePhase = LivePhase(motion);
         for (int i = 0; i < PointCount; i++)
         {
-            bool show = has[i] && (i < 2 || (i - 2) / 6 == motion);
+            // ★11-23 사용자 지시: 이전 단계의 직선(과 그 두 점)은 다음 단계의 첫 점을 찍는 순간 숨긴다 — 포인팅할 때 헷갈린다.
+            //   중립선은 다 그려도 남아 있어(잘못 찍었나 확인용) 능동 첫 점에서 사라진다. undo로 그 점을 지우면 다시 보인다.
+            bool show = has[i] && (i < 2 || ((i - 2) / 6 == motion && ((i - 2) % 6) / 2 == livePhase));
             view.SetPoint(i, show, points[i]);
         }
 
@@ -2433,7 +2436,7 @@ public class RomLineSession : MonoBehaviour
         for (int ph = 0; ph < 3; ph++)
         {
             int s = GroupStart(GroupOf(motion, ph));
-            bool show = has[s] && has[s + 1];
+            bool show = has[s] && has[s + 1] && ph == livePhase;   // 11-23: 지금 단계의 직선만
             Vector3 a = points[show ? s : 0], b = points[show ? s + 1 : 0];
             if (show)
             {
@@ -2508,6 +2511,18 @@ public class RomLineSession : MonoBehaviour
     }
     private int lastGaugeDirTab = -1;
     private float lastGaugeDirAngle = float.NaN;
+
+    /// <summary>11-23: 동작 motion에서 점이 하나라도 찍힌 가장 늦은 단계(0 중립 · 1 능동 · 2 압박) — 공간에는 이 단계의 직선 · 점만 그린다. 없으면 -1.</summary>
+    private int LivePhase(int motion)
+    {
+        if (motion < 0) return -1;
+        for (int ph = 2; ph >= 0; ph--)
+        {
+            int st = GroupStart(GroupOf(motion, ph));
+            if (has[st] || has[st + 1]) return ph;
+        }
+        return -1;
+    }
 
     private bool AnyPointInTab(int tab)
     {
