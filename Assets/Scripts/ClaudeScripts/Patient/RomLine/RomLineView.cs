@@ -268,6 +268,9 @@ public class RomLineView
         menuHint = Outlined(Place(MakeText(menuRoot, "", Fs(PxSmall), TextAlignmentOptions.Center, 3, fontM), Vector2.zero, GuideW));
         menuHint.textWrappingMode = TextWrappingModes.Normal;
         menuHint.color = NoteColor;
+        // 11-23 조작 아이콘 — 컨트롤러UI 글 넷에 스프라이트 에셋을 물린다
+        var icons = ControlIcons();
+        if (icons != null) { guideLine.spriteAsset = icons; guideNote.spriteAsset = icons; menuDesc.spriteAsset = icons; menuHint.spriteAsset = icons; }
         menuRoot.gameObject.SetActive(false);
         LayoutGuide(0f, 0f);
         guide.gameObject.SetActive(false);
@@ -780,8 +783,8 @@ public class RomLineView
             if (menuItems[i].fontStyle != fs) menuItems[i].fontStyle = fs;
         }
         if (menuLeftW < 0f) FitMenuColumns(labels);
-        desc = NoBreakUnits(ApplyRich(desc));   // 11-23 프리셋 색(다크면 그대로) · 조작 묶음은 안 끊는다
-        hint = NoBreakUnits(ApplyRich(hint));
+        desc = NoBreakUnits(Iconize(ApplyRich(desc)));   // 11-23 프리셋 색(다크면 그대로) · 조작 아이콘 · 조작 묶음은 안 끊는다
+        hint = NoBreakUnits(Iconize(ApplyRich(hint)));
         if (menuDesc.text != desc) menuDesc.text = desc;
         if (menuHint.text != hint) menuHint.text = hint;
 
@@ -1154,6 +1157,47 @@ public class RomLineView
     /// ★11-23 사용자 지시 «안내 줄바꿈 간결하게 — 이상하게 끊기면 지저분»: « · »로 나뉜 조작 묶음(«◀▶ : 탭 이동»)마다 &lt;nobr&gt;로 묶어
     /// 묶음 사이에서만 줄이 바뀌게 한다. « · »가 없는 줄은 그대로(긴 문장은 보통처럼 바뀐다). 글이 바뀔 때만 불린다.
     /// </summary>
+    // ── 조작 아이콘(11-23 사용자 «아이콘 좋네» · 시안 V0.2) ── 컨트롤러UI 글의 «A : » «트리거 : » «◀▶ : » 같은 조작 키를 아이콘으로 바꿔 끼운다.
+    //   스프라이트 = Resources/RomLine/Icons/ControlIcons(에디터 메뉴 «GuideChuna/XR-ROM 조작 아이콘 스프라이트 만들기»가 만든다) · tint=1이라 글자색을 따른다.
+    //   관제 화면 · 로그 · 벽면 글에는 바꾸지 않는다(글 그대로). 에셋이 없으면 글 그대로.
+    private static TMP_SpriteAsset controlIcons;
+    private static bool controlIconsTried;
+    private static readonly string[,] IconKeys =
+    {
+        { "B 길게 : ", "B_hold" }, { "Meta 길게 : ", "meta_hold" },
+        { "◀▶ 한 번 더 : ", "stick_lr|한 번 더 " }, { "◀▶ 두 번 : ", "stick_lr|두 번 " },
+        { "◀▶ : ", "stick_lr" }, { "▲▼ : ", "stick_ud" }, { "▼ : ", "stick_ud" }, { "▶ : ", "stick_lr" },
+        { "트리거 : ", "trigger" }, { "A : ", "A" }, { "B : ", "B" },
+    };
+
+    private static TMP_SpriteAsset ControlIcons()
+    {
+        if (!controlIconsTried)
+        {
+            controlIconsTried = true;
+            controlIcons = Resources.Load<TMP_SpriteAsset>("RomLine/Icons/ControlIcons");
+            if (controlIcons == null) Debug.LogWarning("[선실측] ★조작 아이콘 — Resources/RomLine/Icons/ControlIcons가 없다 · 글 그대로");
+            else Debug.Log($"[선실측] 조작 아이콘 — 읽음({controlIcons.spriteCharacterTable.Count}개)");
+        }
+        return controlIcons;
+    }
+
+    /// <summary>조작 키 글을 아이콘으로(글이 바뀔 때만 · 키가 없으면 할당 없음).</summary>
+    private static string Iconize(string s)
+    {
+        if (string.IsNullOrEmpty(s) || ControlIcons() == null || s.IndexOf(" : ", System.StringComparison.Ordinal) < 0) return s;
+        for (int i = 0; i < IconKeys.GetLength(0); i++)
+        {
+            string key = IconKeys[i, 0];
+            if (s.IndexOf(key, System.StringComparison.Ordinal) < 0) continue;
+            string v = IconKeys[i, 1];
+            int bar = v.IndexOf('|');
+            string name = bar < 0 ? v : v.Substring(0, bar), tail = bar < 0 ? "" : v.Substring(bar + 1);
+            s = s.Replace(key, "<sprite name=\"" + name + "\" tint=1> " + tail);
+        }
+        return s;
+    }
+
     private static string NoBreakUnits(string s)
     {
         if (string.IsNullOrEmpty(s) || s.IndexOf(" · ", System.StringComparison.Ordinal) < 0) return s;
@@ -1185,7 +1229,7 @@ public class RomLineView
     {
         rawGuideLine = line;
         rawGuideNote = noteText;
-        string ln = NoBreakUnits(ApplyRich(line)), nt = NoBreakUnits(ApplyRich(noteText));   // 11-23: 컨트롤러UI만 프리셋 색 · 조작 묶음은 안 끊는다
+        string ln = NoBreakUnits(Iconize(ApplyRich(line))), nt = NoBreakUnits(Iconize(ApplyRich(noteText)));   // 11-23: 컨트롤러UI만 프리셋 색 · 조작 묶음은 안 끊는다
         guideLine.text = ln;
         guideNote.text = nt;
         float w = GuideW - 0.02f;
