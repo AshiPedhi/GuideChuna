@@ -472,6 +472,8 @@ public class RomLineSession : MonoBehaviour
         if (hapticOff > 0f) OVRInput.SetControllerVibration(0f, 0f, active);
         if (simultaneousOn) OVRInput.DisableSimultaneousHandsAndControllers();   // 우리가 켠 것만 되돌린다
         monitor.Stop();
+        // ★11-23 사용자 지시: 6동작을 다 잰 판에서 한 동작(또는 전체)을 초기화하고 다 안 채운 채 나가면 <b>초기화 전 값(마지막 완료 상태)</b>으로 저장 · 전송한다.
+        if (!Done && snapOn) RestoreCompleteSnapshot("나감 — 다 안 채움");
         SaveUpload("나감", final: true);
         if (suspendedChunaMirror) { suspendedChunaMirror = false; ChunaWebMirror.Resume("선 실측"); }   // 우리가 비키게 한 것만 되돌린다
         RomLineDevLog.Save("나감", tipOffset * 1000f);   // ★11-18 전송보다 먼저 — 이 판의 로그 파일이 마지막 내용으로 같이 가게
@@ -2408,8 +2410,73 @@ public class RomLineSession : MonoBehaviour
     private static readonly string[] MotionCode = { "flexion", "extension", "lateral_right", "lateral_left", "rotation_right", "rotation_left" };
     private static readonly string[] PhaseCode = { "neutral", "active", "pressure" };
 
+    // ── 마지막 완료 상태 보관(11-23 사용자 지시) ──────────────────────────
+    //   6동작이 다 저장된 순간(SaveUpload가 불릴 때 Done)마다 판 전체를 보관한다 — 점 · 결과 · 확인 여부 · 평가 점수.
+    //   나갈 때 Done이 아니면(한 동작 · 전체 초기화 뒤 다 안 채움) 이 값으로 되돌려 «완료»로 저장 · 전송한다. 다시 다 채우면 새 값이 보관된다.
+    //   서버에는 판마다 한 건(판 ID = 들어올 때 하나)이다.
+    private bool snapOn;
+    private readonly Vector3[] snapPoints = new Vector3[PointCount];
+    private readonly bool[] snapHas = new bool[PointCount];
+    private readonly RomLineResult[] snapResults = new RomLineResult[12];
+    private readonly RomLineDirect[] snapDirect = new RomLineDirect[12];
+    private readonly Vector3[] snapExtra = new Vector3[GroupCount];
+    private readonly bool[] snapHasExtra = new bool[GroupCount];
+    private readonly RomLineResult[] snapCmp = new RomLineResult[4];
+    private readonly RomLineDirect[] snapCmpDirect = new RomLineDirect[4];
+    private readonly bool[] snapConfirmed = new bool[6];
+    private readonly float[] snapCurVals = new float[RomLineRepeatScore.Slots];
+    private RomLineFrame snapFrame;
+    private bool snapEvalScored;
+    private float snapEvalScore, snapEvalMeanErr;
+    private int snapEvalN;
+
+    private void TakeCompleteSnapshot(string why)
+    {
+        System.Array.Copy(points, snapPoints, PointCount);
+        System.Array.Copy(has, snapHas, PointCount);
+        System.Array.Copy(results, snapResults, results.Length);
+        System.Array.Copy(direct, snapDirect, direct.Length);
+        System.Array.Copy(extra, snapExtra, extra.Length);
+        System.Array.Copy(hasExtra, snapHasExtra, hasExtra.Length);
+        System.Array.Copy(cmpResults, snapCmp, cmpResults.Length);
+        System.Array.Copy(cmpDirect, snapCmpDirect, cmpDirect.Length);
+        System.Array.Copy(confirmed, snapConfirmed, confirmed.Length);
+        System.Array.Copy(curVals, snapCurVals, curVals.Length);
+        snapFrame = frame;
+        snapEvalScored = evalScored;
+        snapEvalScore = evalScore;
+        snapEvalMeanErr = evalMeanErr;
+        snapEvalN = evalN;
+        if (!snapOn) Debug.Log($"[XR-ROM 전송] 완료 상태 보관 — 처음({why})");
+        snapOn = true;
+    }
+
+    private void RestoreCompleteSnapshot(string why)
+    {
+        System.Array.Copy(snapPoints, points, PointCount);
+        System.Array.Copy(snapHas, has, PointCount);
+        System.Array.Copy(snapResults, results, results.Length);
+        System.Array.Copy(snapDirect, direct, direct.Length);
+        System.Array.Copy(snapExtra, extra, extra.Length);
+        System.Array.Copy(snapHasExtra, hasExtra, hasExtra.Length);
+        System.Array.Copy(snapCmp, cmpResults, cmpResults.Length);
+        System.Array.Copy(snapCmpDirect, cmpDirect, cmpDirect.Length);
+        System.Array.Copy(snapConfirmed, confirmed, confirmed.Length);
+        System.Array.Copy(snapCurVals, curVals, curVals.Length);
+        frame = snapFrame;
+        evalScored = snapEvalScored;
+        evalScore = snapEvalScore;
+        evalMeanErr = snapEvalMeanErr;
+        evalN = snapEvalN;
+        backupMotion = -1;
+        confirmWait = false;
+        Debug.Log($"[XR-ROM 전송] ★초기화 전 값(마지막 완료 상태)으로 되돌림 — {why} · 확인 {CountConfirmed()}/6");
+        SaveBaselineIfPractice("나감 — 완료 상태로 되돌림");   // 실습이면 평가 기준값도 완료 값으로(초기화 때 덮인 것을 되돌린다)
+    }
+
     private void SaveUpload(string why, bool final = false)
     {
+        if (Done && !final) TakeCompleteSnapshot(why);   // ★11-23: 6동작이 다 저장된 순간마다 그 판을 보관(나갈 때 되돌릴 값)
         bool any = uploadSaved;
         for (int i = 0; i < PointCount && !any; i++) any = has[i];
         if (!any) return;   // 아무것도 안 찍은 판은 안 남긴다
