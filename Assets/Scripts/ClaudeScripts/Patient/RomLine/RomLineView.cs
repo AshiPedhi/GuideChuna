@@ -233,7 +233,7 @@ public class RomLineView
             // 칸이 좁아 «굴곡·신전»이 넘칠 수 있다 — 규격 크기를 최대로 두고 칸에 맞춰 줄인다(최소 70%)
             nearTabTexts[i].enableAutoSizing = true;
             nearTabTexts[i].fontSizeMax = tabSize;
-            nearTabTexts[i].fontSizeMin = tabSize * 0.7f;
+            nearTabTexts[i].fontSizeMin = tabSize * 0.5f;   // ★11-23: 탭 여섯이라 칸이 반으로 좁아졌다(약 6.7 → 3.2cm) — «우측굴»이 들어가게 최소 70 → 50%
             nearTabTexts[i].outlineColor = new Color32(0, 0, 0, 255);
             nearTabTexts[i].outlineWidth = 0.2f;
             nearTabPlates[i] = MakeQuad(guide, "탭 " + i, c, new Vector2(cellW, nearTabH), TabOff, 1).GetComponent<Renderer>();
@@ -629,8 +629,8 @@ public class RomLineView
 
     // ── 탭 창 ── A/X로 부른다. 메인 화면 아래에 따로 뜬다. 탭 다섯 + 지금 탭의 진행 + 알림 + 버튼 안내.
     //   «리셋»만 고른 뒤 A를 눌러야 하고(확인 창이 한 번 더 뜬다), 나머지 탭은 스틱이 옮겨 가는 대로 바뀐다.
-    public const int PopupTabs = 5;
-    private const float PopupTabW = 0.150f, PopupTabGap = 0.006f;
+    public const int PopupTabs = 8;   // ★11-23: 홈 + 동작 여섯 + 자유 측정(꺼 둠) — 종전 5(홈 + 셋 + 자유)
+    private const float PopupTabW = 0.110f, PopupTabGap = 0.006f;   // ★11-23: 탭 여섯이 판 폭(PanelW 0.80) 안에 들게 0.150 → 0.110(홈 0.07 + 6 × 0.116 = 0.766)
 
     /// <summary>
     /// 보이는 탭 수(10-16 사용자 지시: 자유 측정 탭을 끄면 4). 남는 탭은 끄고, 나머지를 두 탭 줄(메인 화면 아래 · 안내 위) 가운데로 모은다.

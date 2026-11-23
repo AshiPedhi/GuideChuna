@@ -95,9 +95,13 @@ public class RomLineSession : MonoBehaviour
     //   판의 안내 글자 · 공간의 이름표 · 로그 · 안내 음성(romline_narration.py)이 전부 이 이름이다.
     public static readonly string[] PointName = { "오른쪽 이주점", "왼쪽 이주점", "미간점", "턱끝점" };
     // ★10-14 사용자 지시: 탭 = 홈 · 굴곡 · 신전 · 측굴 · 회전 · 자유 측정(지금 고른 방식의 이름 — FreeTopName). «리셋» 탭은 없앴다(홈에서 A).
-    //   탭 번호(top): 0 홈 · 1~3 순서 측정(CurTab + 1) · 4 자유 측정.
-    private static readonly string[] TopTabName = { "홈", "굴곡·신전", "측굴", "회전" };
-    private static readonly string[] GuidedTabName = { "굴곡·신전", "측굴", "회전" };   // CurTab(0~2)으로 찾는다
+    //   ★11-23 사용자 지시: 측정 탭을 세 묶음(굴곡·신전 · 측굴 · 회전)에서 <b>동작 여섯</b>으로 나눴다 — 탭 하나 = 동작 하나(CurTab = 동작 번호 0~5).
+    //   탭 번호(top): 0 홈 · 1~6 순서 측정(CurTab + 1) · 7 자유 측정(FreeTop).
+    private static readonly string[] TopTabName = { "홈", "굴곡", "신전", "우측굴", "좌측굴", "우회전", "좌회전" };
+    private static readonly string[] GuidedTabName = MotionName;   // CurTab(0~5)으로 찾는다
+    // 공간 각도기는 종전대로 <b>면</b> 단위다(한 면의 두 동작을 한 각도기에 그린다) — 면 번호 = 동작 / 2.
+    private static readonly string[] PlaneTabName = { "굴곡·신전", "측굴", "회전" };
+    private const int MotionCount = 6, FreeTop = 7;
     private static readonly string[] FreeTopName = { "3점", "2선", "연속" };   // ★10-14 사용자 지시: «측정»은 공통이라 뺀다
     private static readonly string[] PhaseHint = { "환자 정면을 바닥 화살표에 맞추세요 · 정면을 본 편안한 자세", "환자가 스스로 끝까지 움직인 자세", "측정자가 같은 방향으로 조금 더 눌러 준 자세" };
     private static readonly string[] PhaseName = { "중립", "능동", "압박" };
@@ -227,8 +231,10 @@ public class RomLineSession : MonoBehaviour
     private bool axesAsk;                 // «축 다시 잡기»를 불렀다(스틱 누름) — 스틱을 밀면 잡는다
     private float axesAskStart;
     private const float AxesAskSeconds = 8f;
-    private float undoHoldStart = -1f;    // B/Y — 짧게 : 직선 취소(뗄 때), 길게 : 이 탭 지우기
+    private float undoHoldStart = -1f;    // B/Y — 짧게 : 직선 취소(뗄 때). ★11-23: 길게도 취소 한 번(B는 undo만)
     private bool undoHoldFired;
+    private float resetHoldStart = -1f;   // ★11-23 사용자 지시: A/X 길게(1초) = 이 탭(동작 하나) 초기화 — 종전 B/Y 길게
+    private bool resetHoldFired;
     private const float ResetHoldSeconds = 1.0f;
 
     // 끝점 보정(10-07) — 끝을 한 점에 대고 돌린 자세들
@@ -273,18 +279,18 @@ public class RomLineSession : MonoBehaviour
 
     /// <summary>여섯 동작을 모두 확인까지 마쳤다. ★group은 이제 19(끝)로 가지 않는다 — 마지막에 확인한 동작의 압박에 머문다(10-12 저녁).</summary>
     private bool Done => confirmed[0] && confirmed[1] && confirmed[2] && confirmed[3] && confirmed[4] && confirmed[5];
-    private int CurTab => MotionOf(Mathf.Clamp(group, 1, GroupCount - 1)) / 2;   // 0 굴곡·신전 · 1 측굴 · 2 회전
+    private int CurTab => MotionOf(Mathf.Clamp(group, 1, GroupCount - 1));   // 11-23: 동작 번호 0~5(종전 면 번호 0~2)
     private bool HasLine(int g) => has[GroupStart(g)] && has[GroupStart(g) + 1];
-    private bool TabComplete(int tab) => confirmed[tab * 2] && confirmed[tab * 2 + 1];
+    private bool TabComplete(int tab) => confirmed[tab];
     /// <summary>그 탭을 재는 중이다 — 점이 하나라도 찍혔고 아직 다 재지 않았다. 이 동안에는 다른 탭으로 못 간다.</summary>
-    /// <summary>지금 탭의 번호 — 0 홈 · 1~3 순서 측정 · 4 자유 측정.</summary>
-    private int CurTop => home ? 0 : freeMode ? 4 : CurTab + 1;
-    private string TopName(int top) => top == 4 ? FreeTopName[freeTab] : TopTabName[top];
+    /// <summary>지금 탭의 번호 — 0 홈 · 1~6 순서 측정(동작) · 7 자유 측정(11-23).</summary>
+    private int CurTop => home ? 0 : freeMode ? FreeTop : CurTab + 1;
+    private string TopName(int top) => top == FreeTop ? FreeTopName[freeTab] : top < TopTabName.Length ? TopTabName[top] : "";
 
     // ★10-16 사용자 지시: 자유 측정(3점 · 2선 · 연속)은 지금 쓰지 않는다 — 탭을 감추고 들어가는 길(스틱 · 모니터 · 홈 B)을 막는다. 코드는 그대로 둔다.
     //   다시 쓰려면 이 값만 true로 바꾼다(런타임 값이라 씬에 굳지 않는다).
     private static readonly bool FreeTabOn = false;
-    private static int LastTop => FreeTabOn ? 4 : 3;
+    private static int LastTop => FreeTabOn ? FreeTop : MotionCount;
     private bool TabLocked
     {
         get
@@ -292,7 +298,7 @@ public class RomLineSession : MonoBehaviour
             if (freeMode || home) return false;
             int tab = CurTab;
             if (TabComplete(tab)) return false;
-            for (int i = GroupStart(GroupOf(tab * 2, 0)), end = GroupStart(GroupOf(tab * 2 + 1, 2)) + 2; i < end; i++)
+            for (int i = GroupStart(GroupOf(tab, 0)), end = GroupStart(GroupOf(tab, 2)) + 2; i < end; i++)
                 if (has[i]) return true;
             return false;
         }
@@ -388,7 +394,7 @@ public class RomLineSession : MonoBehaviour
         HidePokeCursors();
         LoadTipOffset();
         view.SetMode(false);
-        view.SetTabCount(LastTop + 1);   // 10-16: 자유 측정을 끄면 탭 넷
+        view.SetTabCount(LastTop + 1);   // 10-16: 자유 측정을 끄면 탭 넷 · 11-23: 동작 여섯으로 나눠 일곱(홈 + 6)
         freeView.SetVisible(true);   // 바닥의 3축 십자는 두 모드가 같이 쓴다
 
         if (monitorPort > 0)
@@ -665,7 +671,7 @@ public class RomLineSession : MonoBehaviour
         bool triggerDown = tipValid && prevTrigger < 0.55f && trigger >= 0.55f;
         prevTrigger = trigger;
 
-        // B/Y — 짧게 눌렀다 떼면 «직선 취소», 1초 누르고 있으면 «이 탭 지우기». 길게 누르기와 겹치므로 취소는 뗄 때 듣는다.
+        // B/Y — 짧게 눌렀다 떼면 «직선 취소»(11-23: 길게도 취소 한 번 — 이 탭 초기화는 A 길게로 옮겼다). 길게 누르기와 겹치므로 취소는 뗄 때 듣는다.
         //   ★버튼 상태는 여기서 매 프레임 본다(아래의 추적 조건으로 일찍 돌아가도 누름이 다음으로 밀려 엉뚱한 때 듣지 않게).
         //     그 프레임에 아래까지 못 가면 그 누름은 버린다.
         bool undoTap = false, undoLong = false;
@@ -678,6 +684,18 @@ public class RomLineSession : MonoBehaviour
                 undoHoldStart = -1f;
             }
             else if (!undoHoldFired && Time.unscaledTime - undoHoldStart >= ResetHoldSeconds) undoHoldFired = undoLong = true;
+        }
+        // A/X — ★11-23 사용자 지시: 길게(1초) = 이 탭(동작 하나) 초기화. 짧게는 종전대로 안내만(뗄 때 듣는다 — 길게와 겹치지 않게).
+        bool aTap = false, aLong = false;
+        if (OVRInput.GetDown(OVRInput.Button.One, active)) { resetHoldStart = Time.unscaledTime; resetHoldFired = false; }
+        else if (resetHoldStart >= 0f)
+        {
+            if (!OVRInput.Get(OVRInput.Button.One, active))
+            {
+                aTap = !resetHoldFired;
+                resetHoldStart = -1f;
+            }
+            else if (!resetHoldFired && Time.unscaledTime - resetHoldStart >= ResetHoldSeconds) resetHoldFired = aLong = true;
         }
 
         if (!tipValid) return;           // 아래는 컨트롤러가 추적될 때만 듣는다
@@ -715,7 +733,11 @@ public class RomLineSession : MonoBehaviour
                 Buzz(0.08f, 0.6f);
                 CaptureAxes("스틱", true);
             }
-            else if (aDown || undoTap || undoLong || triggerDown) SetAxesAsk(false, "다른 버튼");
+            else if (aDown || undoTap || undoLong || triggerDown)
+            {
+                if (aDown) resetHoldStart = -1f;   // 11-23: 그만두기로 쓴 A가 뗄 때 «A 짧게» 안내로 다시 읽히지 않게
+                SetAxesAsk(false, "다른 버튼");
+            }
             else if (Time.unscaledTime - axesAskStart > AxesAskSeconds) SetAxesAsk(false, "시간이 다 됐다");
             return;
         }
@@ -724,10 +746,18 @@ public class RomLineSession : MonoBehaviour
         if (home && HandleHomeMenu(stick, stickPush, triggerDown, undoTap || undoLong)) return;
 
         // ── A/X — ★10-14 사용자 지시: 탭 창(A로 여닫기)을 없앴다. 측정 확인은 트리거(10-13, Mark) ──
-        if (aDown)
+        // ★11-23 사용자 지시: 측정 탭에서 A 길게 = 이 탭(동작 하나) 초기화(종전 B 길게). A 짧게는 안내만. 홈의 A는 종전대로 아무 일도 안 한다(전체 초기화는 홈 메뉴).
+        if (aLong)
         {
-            // ★11-17: 홈의 A는 아무 일도 안 한다 — 측정값 초기화는 홈 메뉴(스틱 ▲▼ → 트리거 → 확인 안내)
-            if (!home) Deny("측정값 초기화는 홈 메뉴에서 — 스틱 좌우로 홈(메뉴) → 측정값 초기화");
+            if (home) return;
+            Debug.Log($"[선실측] A/X 길게({ResetHoldSeconds:F1}초) — {(freeMode ? "이 방식의 점 지우기(자유 측정)" : "이 탭 초기화")}");
+            Buzz(0.12f, 0.8f);
+            if (freeMode) FreeClear(); else ResetTab(CurTab, "A/X 길게");
+            return;
+        }
+        if (aTap)
+        {
+            if (!home) Deny("이 탭을 초기화하려면 A 길게(1초) · 전체는 홈 메뉴 «측정값 초기화»");
             return;
         }
 
@@ -739,12 +769,7 @@ public class RomLineSession : MonoBehaviour
                 if (FreeTabOn) SetFreeTab((freeTab + 1) % 3);   // 길게 눌러도 같다(길게는 뗄 때 짧은 누름으로 읽히지 않는다)
                 // ★11-17: 자유 측정을 끈 홈의 B는 아무 일도 안 한다 — 끝점 보정은 홈 메뉴로 옮겼다(10-22~11-16에는 촉 끝 맞추기 확인 창이었다)
             }
-            else if (undoLong)
-            {
-                Debug.Log($"[선실측] B/Y 길게({ResetHoldSeconds:F1}초) — {(freeMode ? "이 방식의 점 지우기(자유 측정)" : "이 탭 지우기")}");
-                Buzz(0.12f, 0.8f);
-                if (freeMode) FreeClear(); else ResetTab(CurTab, "B/Y 길게");
-            }
+            // ★11-23 사용자 지시: B는 undo만 — 길게 눌러도 취소 한 번(이 탭 초기화는 A 길게로 옮겼다). 기록한 동작은 Undo가 막는다.
             else Undo();
             return;
         }
@@ -847,10 +872,10 @@ public class RomLineSession : MonoBehaviour
         return true;
     }
 
-    /// <summary>ROM으로 들어갈 탭 — 아직 다 재지 않은 첫 탭 · 다 쟀으면 굴곡·신전(0).</summary>
+    /// <summary>ROM으로 들어갈 탭 — 아직 다 재지 않은 첫 탭 · 다 쟀으면 굴곡(0).</summary>
     private int RomEntryTab()
     {
-        for (int t = 0; t < 3; t++) if (!TabComplete(t)) return t;
+        for (int t = 0; t < MotionCount; t++) if (!TabComplete(t)) return t;
         return 0;
     }
 
@@ -976,8 +1001,8 @@ public class RomLineSession : MonoBehaviour
         if (confirmWait) { if (Time.unscaledTime - waitSince >= ConfirmGuard) Confirm("트리거"); return; }
         if (TabComplete(CurTab))
         {
-            Deny(Done ? "측정이 끝났다 — 다시 재려면 홈 메뉴 «측정값 초기화» · 그 탭만이면 B 길게 : 이 탭 지우기"
-                      : $"{GuidedTabName[CurTab]} 탭은 다 쟀다 — 스틱으로 다른 탭을 고르거나 B 길게로 이 탭을 지운다");
+            Deny(Done ? "측정이 끝났다 — 다시 재려면 홈 메뉴 «측정값 초기화» · 그 탭만이면 A 길게 : 이 탭 초기화"
+                      : $"{GuidedTabName[CurTab]} 탭은 다 쟀다 — 스틱으로 다른 탭을 고르거나 A 길게로 이 탭을 초기화한다");
             return;
         }
 
@@ -1218,7 +1243,10 @@ public class RomLineSession : MonoBehaviour
         {
             int tab = CurTab;
             int g = confirmWait || TabComplete(tab) ? group : group - 1;   // 마지막으로 다 찍은 직선
-            if (g < GroupOf(tab * 2, 0) || !HasLine(g)) { Deny("지울 직선이 없다"); return; }
+            if (g < GroupOf(tab, 0) || !HasLine(g)) { Deny("지울 직선이 없다"); return; }
+            // ★11-20 사용자 지시: 기록(확인 트리거)한 값은 B로 풀리지 않는다 — 본인이 보고 기록한 값이다. 지우려면 A 길게 : 이 탭 초기화(11-23).
+            //   ★11-23 바로잡음: 58846f9e는 이 검사를 직선을 지우고 confirmed를 푼 <b>뒤</b>에 둬서 늘 통과했다(보호가 안 됐다) → 지우기 전으로.
+            if (confirmed[MotionOf(g)]) { Deny($"{MotionName[MotionOf(g)]}은 기록한 값이라 B로 지우지 않는다 — 지우려면 A 길게 : 이 탭 초기화"); return; }
             int st = GroupStart(g);
             has[st] = has[st + 1] = false;
             hasExtra[g] = false;
@@ -1227,27 +1255,24 @@ public class RomLineSession : MonoBehaviour
             confirmWait = false;
             group = g;
             Debug.Log($"[선실측] 취소 — 직선 {GroupTitle(g)} → 그 직선부터 다시 찍는다");
-            // ★11-20 사용자 지시: 기록(확인 트리거)한 값은 B 짧게로 풀리지 않는다 — 본인이 보고 기록한 값이다. 지우려면 B 길게 → 고르기 → 트리거.
-            //   종전엔 다음 동작의 첫 점 전에 B를 누르면 앞 동작의 압박선이 지워지며 기록이 풀렸다(group - 1).
-            if (confirmed[MotionOf(g)]) { Deny($"{MotionName[MotionOf(g)]}은 기록한 값이라 B 짧게로 지우지 않는다 — 지우려면 B 길게"); return; }
         }
         noteText = "";
         Play(sndUndo);
         dirty = true;
     }
 
-    private string LockText() => $"{GuidedTabName[CurTab]} 탭을 재는 중이다 — 다 잰 뒤에 옮긴다(그만두려면 B 길게 : 이 탭 지우기)";
+    private string LockText() => $"{GuidedTabName[CurTab]} 탭을 재는 중이다 — 다 잰 뒤에 옮긴다(그만두려면 A 길게 : 이 탭 초기화)";
 
     /// <summary>탭을 옮긴다 — top 0 홈 · 1 굴곡·신전 · 2 측굴 · 3 회전 · 4 자유 측정(10-14). 재는 중인 탭이 있으면 받지 않는다(false).</summary>
     private bool GoTab(int top, string why)
     {
         if (top == CurTop) return true;
-        if (top < 0 || top > LastTop) return false;   // 10-16: 자유 측정을 끄면 4는 없다
+        if (top < 0 || top > LastTop) return false;   // 10-16: 자유 측정을 끄면 FreeTop은 없다
         if (TabLocked) { Deny(LockText()); return false; }
         menuAsk = false;   // 11-17: 탭을 옮기면 확인 안내는 닫힌다(홈에 다시 오면 ROM부터 — GoHome)
         if (top == 0) { GoHome(why); return true; }
         home = false;
-        if (top == 4) { SetFreeMode(true); return true; }
+        if (top == FreeTop) { SetFreeMode(true); return true; }
         SetFreeMode(false);
         Resume(top - 1, why);
         return true;
@@ -1271,15 +1296,13 @@ public class RomLineSession : MonoBehaviour
         if (index > 0) has[GroupStart(group)] = false;   // 찍다 만 점(재는 중에는 탭을 못 옮기므로 실제로는 오지 않는다)
         index = 0;
         confirmWait = false;
-        group = GroupOf(tab * 2 + 1, 2);                 // 다 잰 탭이면 마지막 직선에 머문다(찍기는 Mark가 막는다)
-        for (int m = tab * 2; m < tab * 2 + 2; m++)
+        group = GroupOf(tab, 2);                         // 다 잰 탭이면 마지막 직선에 머문다(찍기는 Mark가 막는다)
+        if (!confirmed[tab])
         {
-            if (confirmed[m]) continue;
             int ph = 0;
-            while (ph < 3 && HasLine(GroupOf(m, ph))) ph++;
+            while (ph < 3 && HasLine(GroupOf(tab, ph))) ph++;
             confirmWait = ph == 3;
-            group = GroupOf(m, Mathf.Min(ph, 2));
-            break;
+            group = GroupOf(tab, Mathf.Min(ph, 2));
         }
         noteText = "";
         Debug.Log($"[선실측] 탭 → {GuidedTabName[tab]} · {(TabComplete(tab) ? "다 잰 탭" : GroupTitle(group) + (confirmWait ? "(확인 대기)" : ""))} ({why})");
@@ -1287,12 +1310,12 @@ public class RomLineSession : MonoBehaviour
         dirty = true;
     }
 
-    /// <summary>확인 뒤에 갈 탭 — 그 탭에 남은 동작이 있으면 그 탭, 없으면 그다음 덜 잰 탭. 다 쟀으면 -1.</summary>
+    /// <summary>확인 뒤에 갈 탭 — 그다음 덜 잰 동작(굴곡 → 신전 → 우측굴 → 좌측굴 → 우회전 → 좌회전 순으로 돈다). 다 쟀으면 -1.</summary>
     private int NextTab(int tab)
     {
-        for (int k = 0; k < 3; k++)
+        for (int k = 0; k < MotionCount; k++)
         {
-            int t = (tab + k) % 3;
+            int t = (tab + k) % MotionCount;
             if (!TabComplete(t)) return t;
         }
         return -1;
@@ -1301,12 +1324,10 @@ public class RomLineSession : MonoBehaviour
     /// <summary>동작 m을 확인하면 이어질 것의 이름(화면 · 로그용).</summary>
     private string NextName(int m)
     {
-        int pair = m ^ 1;
-        if (!confirmed[pair]) return MotionName[pair];
-        for (int k = 1; k < 3; k++)
+        for (int k = 1; k < MotionCount; k++)
         {
-            int t = (m / 2 + k) % 3;
-            if (!TabComplete(t)) return GuidedTabName[t];
+            int t = (m + k) % MotionCount;
+            if (!TabComplete(t)) return MotionName[t];
         }
         return "측정 끝";
     }
@@ -1315,10 +1336,10 @@ public class RomLineSession : MonoBehaviour
     private void Confirm(string why)
     {
         if (!confirmWait) return;
-        int m = MotionOf(group), tab = m / 2;
+        int m = MotionOf(group), tab = m;
         confirmed[m] = true;
         confirmWait = false;
-        lastConfirmedTab = tab;   // 공간 각도기(11-16)
+        lastConfirmedTab = m / 2;   // 공간 각도기(11-16) — 면 번호(11-23: 탭은 동작이 됐지만 각도기는 면 단위 그대로)
         Debug.Log($"[선실측] 확인 — {MotionName[m]} · 능동 {(results[m * 2].valid ? results[m * 2].angle.ToString("F1") : "—")}° · " +
                   $"압박 {(results[m * 2 + 1].valid ? results[m * 2 + 1].angle.ToString("F1") : "—")}° ({why})");
         Buzz(0.06f, 0.6f);
@@ -1328,7 +1349,7 @@ public class RomLineSession : MonoBehaviour
         if (next >= 0) { Resume(next, "확인"); return; }
 
         // ★10-14 사용자 지시: 네 탭(굴곡 · 신전 · 측굴 · 회전)을 다 재면 홈으로 돌아간다. 그 사이에는 종전처럼 다음 탭으로 저절로 넘어간다.
-        group = GroupOf(tab * 2 + 1, 2);
+        group = GroupOf(tab, 2);
         LogSummary("끝");
         GoHome("측정 끝");
         Play(sndDone);
@@ -1777,10 +1798,10 @@ public class RomLineSession : MonoBehaviour
         switch (command)
         {
             case "tab0": case "tab1": case "tab2":
-                if (!freeMode && !GoTab(4, "모니터")) break;   // 재는 중인 탭이 있으면 못 간다
+                if (!freeMode && !GoTab(FreeTop, "모니터")) break;   // 재는 중인 탭이 있으면 못 간다
                 SetFreeTab(command[3] - '0');
                 break;
-            case "top0": case "top1": case "top2": case "top3": case "top4": GoTab(command[3] - '0', "모니터"); break;   // 10-14: 0 홈 · 1~3 순서 측정 · 4 자유 측정
+            case "top0": case "top1": case "top2": case "top3": case "top4": case "top5": case "top6": case "top7": GoTab(command[3] - '0', "모니터"); break;   // 11-23: 0 홈 · 1~6 순서 측정(동작) · 7 자유 측정
             case "undo": Undo(); break;
             case "confirm": if (!freeMode && !home && confirmWait) Confirm("모니터"); else Deny("확인할 것이 없다 — 동작 하나의 세 직선을 다 찍은 뒤에 누른다"); break;
             case "clear": if (home) Deny("홈에서는 지울 탭이 없다"); else if (freeMode) FreeClear(); else ResetTab(CurTab, "모니터"); break;
@@ -1849,28 +1870,27 @@ public class RomLineSession : MonoBehaviour
         }
     }
 
-    /// <summary>탭 하나(두 동작 · 여섯 직선)를 지우고 그 탭의 처음부터 다시 잰다 — B/Y 길게(10-12 저녁).</summary>
+    /// <summary>탭 하나(동작 하나 · 세 직선)를 지우고 그 탭의 처음부터 다시 잰다 — A/X 길게(11-23 · 종전 B/Y 길게 · 10-12 저녁). 다른 동작은 그대로 남는다.</summary>
     private void ResetTab(int tab, string why)
     {
-        for (int m = tab * 2; m < tab * 2 + 2; m++)
+        for (int ph = 0; ph < 3; ph++)
         {
-            for (int ph = 0; ph < 3; ph++)
-            {
-                int g = GroupOf(m, ph), st = GroupStart(g);
-                has[st] = has[st + 1] = false;
-                hasExtra[g] = false;
-            }
-            ClearResult(m * 2);
-            ClearResult(m * 2 + 1);
-            confirmed[m] = false;
+            int g = GroupOf(tab, ph), st = GroupStart(g);
+            has[st] = has[st + 1] = false;
+            hasExtra[g] = false;
         }
-        group = GroupOf(tab * 2, 0);
+        ClearResult(tab * 2);
+        ClearResult(tab * 2 + 1);
+        confirmed[tab] = false;
+        group = GroupOf(tab, 0);
         index = 0;
         confirmWait = false;
         noteText = "";
-        if (lastConfirmedTab == tab) lastConfirmedTab = -1;   // 공간 각도기(11-16)
-        if (resultOn) resultOffWhy = "이 탭 지우기 · " + GuidedTabName[tab];   // 결과 창(11-17)
-        Debug.Log($"[선실측] 이 탭 지우기 — {GuidedTabName[tab]} ({why})");
+        // 공간 각도기(11-16) — 면 단위다. 같은 면의 다른 동작이 남아 있으면 그것만 그린다 → 자리를 다시 정하게 한 번 숨긴다.
+        if (lastConfirmedTab == tab / 2 && !confirmed[tab ^ 1]) lastConfirmedTab = -1;
+        SetSpaceGaugeTab(-1, "이 탭 초기화");
+        if (resultOn) resultOffWhy = "이 탭 초기화 · " + GuidedTabName[tab];   // 결과 창(11-17)
+        Debug.Log($"[선실측] 이 탭 초기화 — {GuidedTabName[tab]} ({why})");
         SaveBaselineIfPractice("탭 지우기");
         SaveUpload("탭 지우기");
         Play(sndUndo);
@@ -2036,7 +2056,7 @@ public class RomLineSession : MonoBehaviour
     }
 
     // ── 결과 창(11-17 사용자 결정 · 시안 V0.2) ── 6동작을 다 확인하면(Done) 벽면 판이 결과 창으로 바뀐다 — 탭은 Confirm이 이미 홈으로 보낸다(10-14).
-    //   닫기는 없다. Done이 풀리면(홈 메뉴 «측정값 초기화» · 측정 탭의 B 길게 «이 탭 지우기») 결과가 더 이상 완전하지 않으니 사라진다.
+    //   닫기는 없다. Done이 풀리면(홈 메뉴 «측정값 초기화» · 측정 탭의 A 길게 «이 탭 초기화» · 11-23) 결과가 더 이상 완전하지 않으니 사라진다.
     //   다 못 잰 판은 결과 창이 없다(값만 기록 · 점수 없음 — 종전 그대로).
     private bool resultOn, resultEvalOn;
     private string resultWhen = "", resultOffWhy = "결과가 비었다";
@@ -2321,10 +2341,10 @@ public class RomLineSession : MonoBehaviour
         {
             // ★10-14 사용자 지시: 다 잰 탭에서는 안내에 그 탭의 기록(두 동작 × 능동 / 압박)을 보이고, 마지막 줄에 초기화 방법을 적는다.
             //   두 동작의 순서는 결과표와 같다 — ★10-16부터 재는 순서(우 → 좌 · RomLineView.DisplayRow).
-            int first = tab * 2, second = tab * 2 + 1;
+            //   ★11-23: 탭 하나 = 동작 하나 → 그 동작의 기록 한 줄.
             forMonitor = instruction = $"{GuidedTabName[tab]} 측정 완료";
-            guide = "<color=#73E68C>" + GuidedTabName[tab] + " 완료</color>\n" + RecordLine(first) + "\n" + RecordLine(second);
-            if (guideNote.Length == 0) guideNote = "B 길게 : 이 탭 지우기";
+            guide = "<color=#73E68C>" + GuidedTabName[tab] + " 완료</color>\n" + RecordLine(tab);
+            if (guideNote.Length == 0) guideNote = "A 길게 : 이 탭 초기화";
         }
         else
         {
@@ -2439,9 +2459,9 @@ public class RomLineSession : MonoBehaviour
         // ★11-18 사용자 «평가에서도 각도는 보였으면» — 평가 중 숨김(11-16)을 뺐다. 각도기는 지금 잰 값만 그린다(실습 값은 종전대로 6동작 뒤 결과 창에서만).
         else
         {
-            int tab = CurTab;
-            if (confirmed[tab * 2] || confirmed[tab * 2 + 1]) { want = tab; why = "지금 탭에 확인한 동작"; }
-            else if (lastConfirmedTab >= 0 && lastConfirmedTab != tab && !AnyPointInTab(tab)) { want = lastConfirmedTab; why = "방금 끝낸 탭(새 탭의 첫 점 전까지)"; }
+            int tab = CurTab / 2;   // ★11-23: 각도기는 면 단위 — 지금 동작의 면(굴곡·신전 0 · 측굴 1 · 회전 2)
+            if (confirmed[tab * 2] || confirmed[tab * 2 + 1]) { want = tab; why = "지금 면에 확인한 동작"; }
+            else if (lastConfirmedTab >= 0 && lastConfirmedTab != tab && !AnyPointInTab(tab)) { want = lastConfirmedTab; why = "방금 끝낸 면(새 면의 첫 점 전까지)"; }
             else why = "확인한 동작 없음";
         }
         SetSpaceGaugeTab(want, why);
@@ -2483,7 +2503,7 @@ public class RomLineSession : MonoBehaviour
         float refAng = Vector3.Angle(zeroDir, zeroRef);
         float vsLine = Vector3.Angle(shown, -first.markDir);
         float vsNeutral = Vector3.Angle(zeroDir, -first.neutralDir);
-        Debug.Log($"[선실측·각도기] 방향 — {GuidedTabName[tab]} · 0°↔{(tab == 2 ? "환자 정면" : "월드 위")} {refAng:F1}° · " +
+        Debug.Log($"[선실측·각도기] 방향 — {PlaneTabName[tab]} · 0°↔{(tab == 2 ? "환자 정면" : "월드 위")} {refAng:F1}° · " +
                   $"능동 도달점({first.signedAngle:F1}°) ↔ 실제 능동선(뒤집음) {vsLine:F1}° · 0° ↔ 중립선(뒤집음) {vsNeutral:F1}° · 법선 {n:F2}");
     }
     private int lastGaugeDirTab = -1;
@@ -2543,7 +2563,7 @@ public class RomLineSession : MonoBehaviour
         }
         spaceGaugeCenter = pos;
         float eyeSide = eye != null ? Vector3.Dot(eye.position - c, pos - c) : 0f;
-        Debug.Log($"[선실측·각도기] 띄움 — {GuidedTabName[tab]} ({why}) · {how} · 중심 {centerHow} {c:F2}(점 평균 {avg:F2}) · 각도기 {pos:F2} · 반지름 {spaceGaugeRadius:F2} · 눈 {(eye != null ? eye.position : Vector3.zero):F2} · " +
+        Debug.Log($"[선실측·각도기] 띄움 — {PlaneTabName[tab]} ({why}) · {how} · 중심 {centerHow} {c:F2}(점 평균 {avg:F2}) · 각도기 {pos:F2} · 반지름 {spaceGaugeRadius:F2} · 눈 {(eye != null ? eye.position : Vector3.zero):F2} · " +
                   $"법선 {n:F2} · 눈·각도기가 환자 반대쪽인가 {(eyeSide < 0f ? "예" : "★아니오")}({eyeSide:F3})");
     }
 
@@ -2602,7 +2622,7 @@ public class RomLineSession : MonoBehaviour
         js.Append(",\"guide\":");
         JsonStr(js, guide).Append(",\"guideNote\":");
         JsonStr(js, guideNote).Append(",\"tabDone\":\"");
-        for (int t = 0; t < 3; t++) js.Append(TabComplete(t) ? '1' : '0');
+        for (int t = 0; t < MotionCount; t++) js.Append(TabComplete(t) ? '1' : '0');   // 11-23: 동작 여섯
         js.Append('"');
 
         // 결과표 · 진행 정보(10-12) — 판과 같은 값을 보낸다. steps = 묶음 1~18을 다 찍었는가(1 · 0), results = 동작 × (능동 a · 압박 p)
@@ -2726,7 +2746,7 @@ public class RomLineSession : MonoBehaviour
         for (int t = 0; t < RomLineView.PopupTabs; t++)
         {
             string name = TopName(t);
-            view.SetTab(t, t >= 1 && t <= 3 && TabComplete(t - 1) ? "<color=#73E68C>" + name + "</color>" : name, t == cur, false);
+            view.SetTab(t, t >= 1 && t <= MotionCount && TabComplete(t - 1) ? "<color=#73E68C>" + name + "</color>" : name, t == cur, false);
         }
         // ★11-17 V0.4: 벽면 확인 창(ShowAsk)은 쓰지 않는다 — 확인 안내는 컨트롤러UI 설명 상자 + 벽면 안내 띠 한 줄(Refresh)
     }
