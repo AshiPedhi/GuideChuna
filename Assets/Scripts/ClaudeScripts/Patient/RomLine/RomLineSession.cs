@@ -222,10 +222,9 @@ public class RomLineSession : MonoBehaviour
     private const int MenuRom = 0, MenuReset = 1, MenuSettings = 2, MenuExit = 3;
     private static readonly string[] MenuLabel = { "ROM", "측정값 초기화", "설정", "나가기" };
     // 설정 안의 항목(탭) — 지금은 끝점 보정 하나. 둘 이상이 되면 확인 안내 중 스틱 좌우가 이 탭을 옮긴다(위 탭 줄은 안 옮긴다 · 시안 ⑦).
-    private static readonly string[] SettingsName = { "끝점 보정", "화면 색" };   // 11-23: «화면 색»(컨트롤러UI 색 프리셋) 추가 — 순서 = settingsTab
+    private static readonly string[] SettingsName = { "끝점 보정", "화면 색" };   // 11-23: «화면 색»(컨트롤러UI 색 프리셋) 추가 — 설정 모드 탭 줄 순서(settingsCur − 1)
     private int menuCursor = MenuRom;
     private bool menuAsk;                 // 설명 상자에 확인 안내가 떠 있다(초기화 · 설정 · 나가기)
-    private int settingsTab;
     private bool confirmWait;             // 동작 하나(세 직선)를 다 찍었다 — A/X(확인)를 기다린다
     private readonly bool[] confirmed = new bool[6];   // 동작마다 확인까지 마쳤는가
     private bool axesAsk;                 // «축 다시 잡기»를 불렀다(스틱 누름) — 스틱을 밀면 잡는다
@@ -822,17 +821,12 @@ public class RomLineSession : MonoBehaviour
     {
         bool vertical = stickPush && Mathf.Abs(stick.y) > 0.7f && Mathf.Abs(stick.x) < 0.5f;
         bool horizontal = stickPush && Mathf.Abs(stick.x) > 0.7f && Mathf.Abs(stick.y) < 0.5f;
-        if (colorPick) { HandleColorPick(vertical, horizontal, stick, triggerDown, bPressed); return true; }   // 11-23 설정 › 화면 색
+        if (settingsMode) { HandleSettings(vertical, horizontal, stick, triggerDown, bPressed); return true; }   // 11-23 설정 모드(탭 줄 = 설정 항목)
         if (menuAsk)
         {
             if (vertical || horizontal)
             {
                 stickReady = false;
-                if (horizontal && menuCursor == MenuSettings && SettingsName.Length > 1)
-                {
-                    int next = Mathf.Clamp(settingsTab + (stick.x > 0f ? 1 : -1), 0, SettingsName.Length - 1);
-                    if (next != settingsTab) { settingsTab = next; Debug.Log($"[선실측] 홈 메뉴 — 설정 탭 → {SettingsName[settingsTab]}"); Play(sndPress); dirty = true; }
-                }
                 return true;
             }
             if (bPressed)
@@ -846,11 +840,11 @@ public class RomLineSession : MonoBehaviour
             if (!triggerDown) return false;
             int item = menuCursor;
             menuAsk = false;
-            Debug.Log($"[선실측] 홈 메뉴 — {MenuLabel[item]} 실행(트리거){(item == MenuSettings ? " · " + SettingsName[settingsTab] : "")}");
+            Debug.Log($"[선실측] 홈 메뉴 — {MenuLabel[item]} 실행(트리거)");
             Buzz(0.12f, 0.8f);
             dirty = true;
             if (item == MenuReset) ResetAll("홈 메뉴");
-            else if (item == MenuSettings) { if (settingsTab == 1) BeginColorPick(); else BeginCalibration(); }   // 설정 탭 0 = 끝점 보정 · 1 = 화면 색(11-23)
+            else if (item == MenuSettings) EnterSettings("홈 메뉴");   // 11-23: 설정은 확인 안내를 거치지 않는다(아래) — 여기는 오지 않는다
             else Exit();
             return true;
         }
@@ -879,8 +873,8 @@ public class RomLineSession : MonoBehaviour
             GoTab(tab + 1, "홈 메뉴 ROM");
             return true;
         }
+        if (menuCursor == MenuSettings) { EnterSettings("홈 메뉴 트리거"); return true; }   // ★11-23: 설정 = 탭 줄이 설정 항목으로 바뀐다
         menuAsk = true;
-        settingsTab = 0;
         Debug.Log($"[선실측] 홈 메뉴 — 확인 안내 → {MenuLabel[menuCursor]}");
         Play(sndPress);
         dirty = true;
@@ -900,8 +894,7 @@ public class RomLineSession : MonoBehaviour
         bool changed = menuCursor != MenuRom || menuAsk;
         menuCursor = MenuRom;
         menuAsk = false;
-        settingsTab = 0;
-        if (colorPick) { colorPick = false; view.SetTheme(themeSaved); }   // 11-23: 고르다 말고 나가면 원래 색
+        ExitSettings(why);   // 11-23
         if (changed) Debug.Log($"[선실측] 홈 메뉴 — 커서 → ROM({why})");
         dirty = true;
     }
@@ -1285,6 +1278,7 @@ public class RomLineSession : MonoBehaviour
     private bool GoTab(int top, string why)
     {
         if (overviewOn) { Deny("측정 전 확인 중 — 체크를 마치면 시작합니다"); return false; }   // 11-23: 개요 중엔 탭 이동 잠금(관제 탭 누름 포함)
+        ExitSettings("탭 이동");   // 11-23: 관제 탭 누름 등으로 설정 모드에서 측정 탭으로 가면 탭 줄을 되돌린다
         if (top == CurTop) return true;
         if (top < 0 || top > LastTop) return false;   // 10-16: 자유 측정을 끄면 FreeTop은 없다
         if (!home && !freeMode)
@@ -1503,6 +1497,7 @@ public class RomLineSession : MonoBehaviour
         ovSince = Time.unscaledTime;
         home = true;
         menuAsk = false;
+        ExitSettings("개요");
         StopNarration();
         overview.SetVisible(true);
         Debug.Log($"[선실측] 개요 — 열림({why}) · {(evalMode ? "평가" : "실습")}");
@@ -2489,30 +2484,61 @@ public class RomLineSession : MonoBehaviour
     private const string MenuListHint = "스틱 ▲▼ : 고르기 · ◀▶ : 탭 이동";
     private const string MenuAskHint = "B : 목록으로";
 
-    // ── 설정 › 화면 색(11-23 사용자 지시 · 시안 V0.3) ── 컨트롤러UI 색 프리셋 다크 · 라이트 · 고대비.
-    //   ▲▼ = 고르기(고르는 즉시 미리 보기) · 트리거 = 정하기(기기에 저장) · B = 취소(원래 색으로). 확인 창은 없다.
+    // ── 설정 모드(11-23 사용자 지시) ── 홈 메뉴 «설정»에서 트리거 → <b>위쪽 탭 줄이 설정 세부 항목으로 바뀐다</b>(≡ · 끝점 보정 · 화면 색).
+    //   스틱 ◀▶ = 설정 탭 이동(≡에서 트리거 = 홈 메뉴로) · 끝점 보정 탭: 트리거 = 시작(확인 안내 없음) ·
+    //   화면 색 탭: ▲▼ = 고르기(즉시 미리 보기) · 트리거 = 정하기(기기에 저장). 정하지 않고 탭을 옮기거나 나가면 원래 색.
+    //   B = 어느 탭에서든 홈 메뉴로(탭 줄은 측정 탭으로 되돌아간다).
     private const string ThemeKey = "RomLine.UiTheme";
     private int themeSaved;
-    private bool colorPick;
+    private bool settingsMode;
+    private int settingsCur = 1;      // 0 = ≡(홈 메뉴로) · 1.. = SettingsName[settingsCur - 1]
     private int colorPickIdx;
+    private const int SetCalib = 1, SetColor = 2;
 
-    private string MenuHint() => colorPick ? "스틱 ▲▼ : 고르기 — 고르는 즉시 미리 보기" : menuAsk ? MenuAskHint : MenuListHint;
+    private string MenuHint() => menuAsk ? MenuAskHint : MenuListHint;
 
-    private void BeginColorPick()
+    private void EnterSettings(string why)
     {
-        colorPick = true;
+        settingsMode = true;
         menuAsk = false;
+        settingsCur = SetCalib;
         colorPickIdx = themeSaved;
-        Debug.Log($"[선실측] 화면 색 — 고르기 시작(지금 {RomLineView.ThemeName[themeSaved]})");
+        view.SetTabCount(1 + SettingsName.Length);
+        Debug.Log($"[선실측] 설정 — 들어감({why}) · 탭 줄 = ≡ · {string.Join(" · ", SettingsName)}");
         Play(sndPress);
         dirty = true;
     }
 
-    private void HandleColorPick(bool vertical, bool horizontal, Vector2 stick, bool triggerDown, bool bPressed)
+    private void ExitSettings(string why)
     {
+        if (!settingsMode) return;
+        settingsMode = false;
+        if (view.ThemeIndex != themeSaved) view.SetTheme(themeSaved);   // 정하지 않은 미리 보기는 원래 색으로
+        view.SetTabCount(LastTop + 1);
+        Debug.Log($"[선실측] 설정 — 나감({why})");
+        dirty = true;
+    }
+
+    private void HandleSettings(bool vertical, bool horizontal, Vector2 stick, bool triggerDown, bool bPressed)
+    {
+        if (bPressed) { ExitSettings("B"); Play(sndUndo); return; }
+        if (horizontal)
+        {
+            stickReady = false;
+            int next = Mathf.Clamp(settingsCur + (stick.x > 0f ? 1 : -1), 0, SettingsName.Length);
+            if (next == settingsCur) return;
+            if (settingsCur == SetColor && view.ThemeIndex != themeSaved) view.SetTheme(themeSaved);   // 정하지 않고 떠나면 원래 색
+            settingsCur = next;
+            colorPickIdx = themeSaved;
+            Debug.Log($"[선실측] 설정 — 탭 → {(settingsCur == 0 ? "≡(홈 메뉴로)" : SettingsName[settingsCur - 1])}");
+            Play(sndPress);
+            dirty = true;
+            return;
+        }
         if (vertical)
         {
             stickReady = false;
+            if (settingsCur != SetColor) return;
             int n = RomLineView.ThemeName.Length;
             colorPickIdx = (colorPickIdx + (stick.y < 0f ? 1 : -1) + n) % n;
             view.SetTheme(colorPickIdx);   // 미리 보기
@@ -2520,49 +2546,55 @@ public class RomLineSession : MonoBehaviour
             dirty = true;
             return;
         }
-        if (horizontal) { stickReady = false; return; }
-        if (triggerDown)
-        {
-            themeSaved = colorPickIdx;
-            PlayerPrefs.SetInt(ThemeKey, themeSaved);
-            PlayerPrefs.Save();
-            colorPick = false;
-            Debug.Log($"[선실측] 화면 색 — {RomLineView.ThemeName[themeSaved]}로 정했다(기기에 저장)");
-            noteText = "화면 색 — " + RomLineView.ThemeName[themeSaved] + "로 정했다";
-            Buzz(0.08f, 0.6f);
-            Play(sndMark);
-            dirty = true;
-            return;
-        }
-        if (bPressed)
-        {
-            colorPick = false;
-            view.SetTheme(themeSaved);   // 원래 색으로
-            Debug.Log($"[선실측] 화면 색 — 취소(B) · {RomLineView.ThemeName[themeSaved]} 그대로");
-            Play(sndUndo);
-            dirty = true;
-        }
+        if (!triggerDown) return;
+        if (settingsCur == 0) { ExitSettings("≡ 트리거"); Play(sndPress); return; }
+        if (settingsCur == SetCalib) { Debug.Log("[선실측] 설정 — 끝점 보정 시작(트리거)"); Buzz(0.12f, 0.8f); BeginCalibration(); return; }
+        // 화면 색 — 정하기
+        themeSaved = colorPickIdx;
+        PlayerPrefs.SetInt(ThemeKey, themeSaved);
+        PlayerPrefs.Save();
+        Debug.Log($"[선실측] 화면 색 — {RomLineView.ThemeName[themeSaved]}로 정했다(기기에 저장)");
+        Buzz(0.08f, 0.6f);
+        Play(sndMark);
+        dirty = true;
     }
 
-    private string ColorPickDesc()
+    /// <summary>설정 모드의 안내 상자 글(컨트롤러UI) · 벽면 띠 한 줄.</summary>
+    private void SettingsText(out string guide, out string note, out string band)
     {
-        var sb = new StringBuilder(160);   // 고르기 중 상태가 바뀔 때만
-        sb.Append(AskOpen).Append("화면 색").Append(AskClose).Append('\n');
-        for (int i = 0; i < RomLineView.ThemeName.Length; i++)
+        if (settingsCur == 0)
         {
-            if (i == colorPickIdx) sb.Append("<color=#FFF233>▶ ").Append(RomLineView.ThemeName[i]).Append("</color>");
-            else sb.Append("   ").Append(RomLineView.ThemeName[i]);
-            if (i == themeSaved) sb.Append(" (지금)");
-            sb.Append('\n');
+            guide = "설정 나가기";
+            note = MenuKey + "트리거 : 홈 메뉴로 · ▶ 설정" + MenuKeyEnd;
+            band = "설정 — 트리거 : 홈 메뉴로";
         }
-        sb.Append(MenuKey).Append("트리거 : 정하기 · B : 취소").Append(MenuKeyEnd);
-        return sb.ToString();
+        else if (settingsCur == SetCalib)
+        {
+            guide = "끝점 보정\n" + SubInfo + "컨트롤러 끝점을 다시 맞춘다</size>";
+            note = MenuKey + "트리거 : 시작 · ◀▶ 설정 탭 · B : 홈 메뉴" + MenuKeyEnd;
+            band = "설정 · 끝점 보정 — 트리거 : 시작 · ◀▶ : 설정 탭 · B : 홈 메뉴";
+        }
+        else
+        {
+            var sb = new StringBuilder(160);   // 설정 상태가 바뀔 때만
+            sb.Append("화면 색\n").Append(SubInfo);
+            for (int i = 0; i < RomLineView.ThemeName.Length; i++)
+            {
+                if (i > 0) sb.Append("   ");
+                if (i == colorPickIdx) sb.Append("<color=#FFF233>▶ ").Append(RomLineView.ThemeName[i]).Append("</color>");
+                else sb.Append(RomLineView.ThemeName[i]);
+                if (i == themeSaved) sb.Append("(지금)");
+            }
+            sb.Append("</size>");
+            guide = sb.ToString();
+            note = MenuKey + "▲▼ 고르기 · 트리거 : 정하기 · B : 홈 메뉴" + MenuKeyEnd;
+            band = "설정 · 화면 색 — " + RomLineView.ThemeName[colorPickIdx] + " 미리 보기 · ▲▼ : 고르기 · 트리거 : 정하기 · B : 홈 메뉴";
+        }
     }
 
     /// <summary>설명 상자의 글 — 목록이면 그 항목의 설명 + 조작, 확인 안내 중이면 질문 + 조작.</summary>
     private string MenuDesc(int item, bool ask)
     {
-        if (colorPick) return ColorPickDesc();   // 11-23
         int done = CountConfirmed();
         if (ask)
         {
@@ -2570,11 +2602,6 @@ public class RomLineSession : MonoBehaviour
             {
                 case MenuReset:
                     return AskOpen + "측정값을 모두 지울까요?" + AskClose + "\n" + MenuKey + "트리거 : 초기화 · B : 취소" + MenuKeyEnd;
-                case MenuSettings:
-                    // 11-23: 설정 탭이 둘(끝점 보정 · 화면 색) — 스틱 ◀▶로 고른다
-                    return (settingsTab == 0 ? "<color=#FFF233>끝점 보정</color> | 화면 색" : "끝점 보정 | <color=#FFF233>화면 색</color>") + "\n"
-                         + AskOpen + (settingsTab == 0 ? "끝점 보정을 시작할까요?" : "화면 색을 고를까요?") + AskClose + "\n"
-                         + MenuKey + (settingsTab == 0 ? "트리거 : 시작" : "트리거 : 고르기") + " · ◀▶ : 설정 탭 · B : 취소" + MenuKeyEnd;
                 default:
                     return AskOpen + "정말 나갈까요?" + AskClose + "\n"
                          + (done < 6 ? "<color=#FF8C8C>아직 " + (6 - done) + "개 동작 남음</color>\n" : "")
@@ -2602,13 +2629,11 @@ public class RomLineSession : MonoBehaviour
     /// <summary>벽면 안내 띠 · 관제 페이지의 한 줄(시안 V0.4 벽면 동기화 A) — 리치 텍스트 없이.</summary>
     private string MenuBandLine(int item, bool ask)
     {
-        if (colorPick) return "메뉴 · 설정 · 화면 색 — " + RomLineView.ThemeName[colorPickIdx] + " 미리 보기 · 스틱 ▲▼ : 고르기 · 트리거 : 정하기 · B : 취소";
         if (ask)
         {
             switch (item)
             {
                 case MenuReset: return "메뉴 · 측정값 초기화 — 측정값을 모두 지울까요? 트리거 : 초기화 · B : 취소";
-                case MenuSettings: return "메뉴 · 설정 — " + (settingsTab == 0 ? "끝점 보정을 시작할까요? 트리거 : 시작" : "화면 색을 고를까요? 트리거 : 고르기") + " · ◀▶ : 설정 탭 · B : 취소";
                 default:
                     int done = CountConfirmed();
                     return "메뉴 · 나가기 — 정말 나갈까요?" + (done < 6 ? " (아직 " + (6 - done) + "개 동작 남음)" : "") + " 트리거 : 나가기 · B : 취소";
@@ -2693,6 +2718,12 @@ public class RomLineSession : MonoBehaviour
                 forMonitor = instruction = "끝점 보정 중 — 트리거 : 끝";
                 guide = "<color=#FFF233>끝점 보정 중</color>\n" + SubInfo + "트리거 : 끝</size>";
             }
+            else if (settingsMode)
+            {
+                SettingsText(out guide, out string sNote, out forMonitor);   // 11-23 설정 모드
+                instruction = forMonitor;
+                if (guideNote.Length == 0) guideNote = sNote;
+            }
             else
             {
                 // ★11-17 시안 V0.4: 홈 = 메뉴(목록 + 설명 상자 — 컨트롤러UI는 view.SetHomeMenu, 아래). 벽면 안내 띠 · 관제 페이지는 한 줄(동기화 A).
@@ -2737,7 +2768,7 @@ public class RomLineSession : MonoBehaviour
         }
         view.SetTip(tipText);
         view.SetGuide(guide, guideNote);
-        bool menuOn = home && !calibrating;
+        bool menuOn = home && !calibrating && !settingsMode;
         view.SetHomeMenu(menuOn ? menuCursor : -1, MenuLabel, menuOn ? MenuDesc(menuCursor, menuAsk) : "",
                          menuOn ? MenuHint() : "", menuAsk);
         RefreshGuidedExtras(tab, forMonitor, note, guide, guideNote);
@@ -3075,7 +3106,7 @@ public class RomLineSession : MonoBehaviour
     /// </summary>
     private void AppendMenuResultJson(StringBuilder js)
     {
-        bool menuOn = home && !calibrating && !freeMode;
+        bool menuOn = home && !calibrating && !freeMode && !settingsMode;
         js.Append(",\"menu\":{\"on\":").Append(menuOn ? "true" : "false").Append(",\"cur\":").Append(menuCursor)
           .Append(",\"ask\":").Append(menuAsk ? "true" : "false").Append(",\"labels\":[");
         for (int i = 0; i < MenuLabel.Length; i++) { if (i > 0) js.Append(','); JsonStr(js, MenuLabel[i]); }
@@ -3137,6 +3168,13 @@ public class RomLineSession : MonoBehaviour
     private void RefreshTabs()
     {
         // ★10-14 사용자 지시: 재는 중에 못 가는 탭의 흐린 글자는 뺐다(못 가면 스틱을 밀 때 알림이 뜬다). 다 잰 탭의 초록 글자는 (같은 날 다시) 둔다.
+        if (settingsMode)
+        {
+            // ★11-23: 설정 모드 — 탭 줄 = ≡ · 설정 항목(SetTabCount가 칸 수를 맞춰 두었다)
+            for (int t = 0; t < RomLineView.PopupTabs; t++)
+                view.SetTab(t, t == 0 ? "홈" : t - 1 < SettingsName.Length ? SettingsName[t - 1] : "", t == settingsCur, false);
+            return;
+        }
         int cur = CurTop;
         for (int t = 0; t < RomLineView.PopupTabs; t++)
         {
