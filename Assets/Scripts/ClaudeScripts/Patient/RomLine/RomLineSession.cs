@@ -717,7 +717,7 @@ public class RomLineSession : MonoBehaviour
         bool aDown = OVRInput.GetDown(OVRInput.Button.One, active);
 
         // ── 측정 전 개요(11-23) — 떠 있는 동안 다른 조작은 모두 잠근다(스틱 누르기 · 축 잡기 · 홈 메뉴 포함) ──
-        if (overviewOn)
+        if (overviewOn && !calibrating)   // 11-23: 개요에서 연 끝점 보정 중엔 보정 입력(아래)이 먼저
         {
             HandleOverview(stick, stickPush, triggerDown, undoTap || undoLong, aTap || aLong);
             return;
@@ -1486,7 +1486,9 @@ public class RomLineSession : MonoBehaviour
     private bool overviewOn;
     private int ovPage;
     private readonly bool[] ovCheck = new bool[RomLineOverview.PosturePages];
-    private bool ovExitCursor, ovExitAsk;
+    private bool ovExitAsk;
+    private int ovCur;                                   // 11-23 개요 커서: 0 개요 · 1 설정 · 2 나가기(스틱 ▲▼)
+    private bool ovExitCursor => ovCur == 2;
     private float ovSince;            // 지금 그림 상태(쪽 들어옴 · 체크 · 해제)가 시작된 때 — 애니메이션 프레임의 기준
     private string ovWarn = "";
     private float ovWarnUntil;
@@ -1498,7 +1500,8 @@ public class RomLineSession : MonoBehaviour
         overviewOn = true;
         ovPage = 0;
         for (int i = 0; i < ovCheck.Length; i++) ovCheck[i] = false;
-        ovExitCursor = ovExitAsk = false;
+        ovCur = 0;
+        ovExitAsk = false;
         ovWarn = "";
         ovSince = Time.unscaledTime;
         home = true;
@@ -1514,6 +1517,7 @@ public class RomLineSession : MonoBehaviour
     {
         overviewOn = false;
         view.SetGuideLock(false);
+        ExitSettings("개요 닫힘");
         StopNarration();
         overview.SetVisible(false);
         Debug.Log($"[선실측] 개요 — 닫힘({why})");
@@ -1532,16 +1536,21 @@ public class RomLineSession : MonoBehaviour
             return;
         }
 
+        // ★11-23 사용자 지시: 개요에서도 설정 — 커서가 «설정»에 오면 탭 줄이 설정 항목으로(메뉴와 같은 방식). 설정 모드 입력은 HandleSettings.
+        if (settingsMode)
+        {
+            bool sv = stickPush && Mathf.Abs(stick.y) > 0.7f && Mathf.Abs(stick.x) < 0.5f;
+            bool sh = stickPush && Mathf.Abs(stick.x) > 0.7f && Mathf.Abs(stick.y) < 0.5f;
+            HandleSettings(sv, sh, stick, triggerDown, bDown);
+            return;
+        }
+
         if (stickPush)
         {
             bool vertical = Mathf.Abs(stick.y) > 0.7f && Mathf.Abs(stick.x) < 0.5f;
             bool horizontal = Mathf.Abs(stick.x) > 0.7f && Mathf.Abs(stick.y) < 0.5f;
             if (vertical || horizontal) stickReady = false;
-            if (vertical)
-            {
-                bool down = stick.y < 0f;
-                if (down != ovExitCursor) { ovExitCursor = down; Debug.Log($"[선실측] 개요 — 커서 → {(down ? "나가기" : "개요")}"); Play(sndPress); dirty = true; }
-            }
+            if (vertical) MoveOverviewCursor(stick.y < 0f ? 1 : -1);
             else if (horizontal) OverviewTurn(stick.x > 0f ? 1 : -1);
             return;
         }
@@ -1564,6 +1573,19 @@ public class RomLineSession : MonoBehaviour
             return;
         }
         if (aAny) OverviewWarn("측정 전 확인 중 — 체크를 마치면 시작합니다");
+    }
+
+    /// <summary>개요 커서 이동(0 개요 · 1 설정 · 2 나가기) — 설정에 오면 탭 줄이 설정 항목으로, 벗어나면 되돌린다.</summary>
+    private void MoveOverviewCursor(int dir)
+    {
+        int next = Mathf.Clamp(ovCur + dir, 0, 2);
+        if (next == ovCur) return;
+        ovCur = next;
+        Debug.Log($"[선실측] 개요 — 커서 → {(ovCur == 0 ? "개요" : ovCur == 1 ? "설정" : "나가기")}");
+        Play(sndPress);
+        if (ovCur == 1) EnterSettings("개요 커서");
+        else ExitSettings("개요 커서");
+        dirty = true;
     }
 
     private void OverviewTurn(int dir)
@@ -1647,10 +1669,27 @@ public class RomLineSession : MonoBehaviour
         string guide, note, mGuide;
         bool lockOn = !ovExitAsk;
         if (ovExitAsk) { guide = "<color=#FF8C8C>나가기</color>"; note = "트리거 : 나가기 · B : 취소"; mGuide = guide; }
+        else if (calibrating)
+        {
+            // 11-23: 개요에서 연 끝점 보정 — 보정 안내(덮개 내림)
+            guide = "<color=#FFF233>끝점 보정 중</color>\n" + SubInfo + "트리거 : 끝</size>";
+            note = "";
+            mGuide = "끝점 보정 중";
+            lockOn = false;
+        }
+        else if (settingsMode && settingsCur > 0)
+        {
+            SettingsText(out guide, out note, out string band);   // 11-23: 개요에서 연 설정 항목 — 덮개 내림
+            mGuide = band;
+            lockOn = false;
+        }
         else
         {
             guide = " ";   // 자리만(덮개가 덮는다)
-            note = ovExitCursor ? "<color=#FFF233>▶ 나가기 · 트리거</color>" : "▼ 나가기";
+            // 11-23: 아랫줄 = 설정 · 나가기(스틱 ▲▼) — 고른 쪽만 노랑
+            note = ovCur == 1 ? "<color=#FFF233>▶ 설정</color> · 나가기   <size=80%>▶ 설정 항목</size>"
+                 : ovCur == 2 ? "설정 · <color=#FFF233>▶ 나가기 · 트리거</color>"
+                 : "▼ 설정 · 나가기";
             mGuide = "잠금";
         }
         view.SetGuide(guide, note);
@@ -2626,6 +2665,7 @@ public class RomLineSession : MonoBehaviour
         if (vertical)
         {
             stickReady = false;
+            if (settingsCur == 0 && overviewOn) { MoveOverviewCursor(stick.y < 0f ? 1 : -1); return; }   // 11-23 개요에서 연 설정
             if (settingsCur == 0)
             {
                 int next = menuCursor + (stick.y < 0f ? 1 : -1);
