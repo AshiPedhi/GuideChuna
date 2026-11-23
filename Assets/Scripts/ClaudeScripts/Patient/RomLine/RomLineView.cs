@@ -644,6 +644,8 @@ public class RomLineView
     public void SetTabCount(int n)
     {
         int shown = Mathf.Clamp(n, 1, PopupTabs);
+        tabsShown = shown;
+        tabFontsDirty = true;   // 11-23: 칸 폭이 바뀌었다 — 탭 글자 크기를 다시 잰다
         // ★11-17 시안 V0.4: 홈 칸(0)은 메뉴 아이콘만 있어 좁다 — 컨트롤러UI는 나머지 칸의 약 절반(HomeTabFrac), 벽면UI는 PopupHomeW.
         float avail = GuideW - NearTabGap * (shown - 1);
         float nearHomeW = shown > 1 ? avail * HomeTabFrac : avail;
@@ -853,7 +855,8 @@ public class RomLineView
         popupTabPlates[i].material.color = current ? TabOn : TabOff;
 
         // 안내 위 탭 — 메인 화면 탭 줄과 같은 색 규칙에 알파만 낮춘다(NearTabAlpha). 칸이 좁아 « · » 둘레의 띄어쓰기를 붙인다(글이 바뀔 때만 불린다).
-        nearTabTexts[i].text = i == 0 ? "" : label.Replace(" · ", "·");
+        string nearLabel = i == 0 ? "" : label.Replace(" · ", "·");
+        if (nearTabTexts[i].text != nearLabel) { nearTabTexts[i].text = nearLabel; tabFontsDirty = true; }
         // ★11-17 시안 V0.3: 컨트롤러UI 탭 글자 = 지금 탭 흰색 · 나머지 #A9B0BA(실습 씬 UI 규격 CTx · CTx2). 못 가는 탭은 종전처럼 더 흐리게. 벽면 탭 줄은 종전(노란 글자) 그대로.
         // 11-23: 색은 컨트롤러UI 프리셋(theme) — 다크 = 종전 값 그대로(NearTabCurrentText · NearTabOtherText · TabOn/Off 알파 NearTabAlpha)
         Color nearText = dim ? GaugeDim : current ? theme.tabCurText : theme.tabOtherText;
@@ -862,6 +865,38 @@ public class RomLineView
         if (!Mathf.Approximately(nearTabTexts[i].outlineWidth, ow)) nearTabTexts[i].outlineWidth = ow;
         if (i == 0) { PaintIcon(popupIconBars, wallText); PaintIcon(nearIconBars, nearText); }
         nearTabPlates[i].material.color = current ? theme.tabOn : theme.tabOff;
+    }
+
+    // ★11-23 사용자 «탭 칸 글씨 크기 통일 — 작은 쪽으로»: 칸마다 자동 크기(autosize)라 «굴곡»과 «우측굴»의 크기가 달랐다.
+    //   보이는 탭 중 가장 긴 이름이 칸에 들어가는 크기 하나로 전부 맞춘다(컨트롤러UI · 벽면 탭 줄 각각). 이름이 바뀔 때만 다시 잰다.
+    private bool tabFontsDirty = true;
+    private int tabsShown = PopupTabs;
+
+    public void FitTabFonts()
+    {
+        if (!tabFontsDirty) return;
+        tabFontsDirty = false;
+        float nearMax = Fs(PxTab), nearSize = nearMax, wallSize = 0.23f;
+        for (int i = 1; i < tabsShown; i++)
+        {
+            string label = nearTabTexts[i].text;
+            if (string.IsNullOrEmpty(label)) continue;
+            float cw = nearTabTexts[i].rectTransform.sizeDelta.x * 0.9f;
+            nearTabTexts[i].enableAutoSizing = false;
+            nearTabTexts[i].fontSize = nearMax;
+            float w = nearTabTexts[i].GetPreferredValues(label).x;
+            if (w > cw && w > 0f) nearSize = Mathf.Min(nearSize, nearMax * cw / w);
+            string wl = popupTabTexts[i].text;
+            if (!string.IsNullOrEmpty(wl))
+            {
+                popupTabTexts[i].fontSize = 0.23f;
+                float ww = popupTabTexts[i].GetPreferredValues(wl).x, pc = popupTabTexts[i].rectTransform.sizeDelta.x * 0.9f;
+                if (ww > pc && ww > 0f) wallSize = Mathf.Min(wallSize, 0.23f * pc / ww);
+            }
+        }
+        nearSize = Mathf.Max(nearSize, nearMax * 0.5f);
+        for (int i = 1; i < PopupTabs; i++) { nearTabTexts[i].enableAutoSizing = false; nearTabTexts[i].fontSize = nearSize; popupTabTexts[i].fontSize = wallSize; }
+        Debug.Log($"[선실측] 탭 글자 — 한 크기로(컨트롤러UI {nearSize / nearMax * 100f:F0}% · 벽면 {wallSize / 0.23f * 100f:F0}%) · 보이는 탭 {tabsShown}");
     }
 
     /// <summary>

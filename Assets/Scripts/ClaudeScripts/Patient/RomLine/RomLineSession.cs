@@ -2079,6 +2079,8 @@ public class RomLineSession : MonoBehaviour
           .Append((tipOffset.y * 1000f).ToString("F1", CultureInfo.InvariantCulture)).Append(',').Append((tipOffset.z * 1000f).ToString("F1", CultureInfo.InvariantCulture))
           .Append("],\"csv\":").Append(csvRows.Count).Append(",\"url\":");
         JsonStr(js, monitor.Url);
+        // ★11-23 사용자 «미러링에도 개요가 나와야 한다» — 개요 중이면 관제 화면이 결과표 자리에 벽면 판 영상(/wall.jpg)을 띄운다
+        js.Append(",\"overview\":{\"on\":").Append(overviewOn ? "true" : "false").Append(",\"page\":").Append(ovPage).Append('}');
         if (monitorBody.Length > 0) js.Append(',').Append(monitorBody);
         js.Append('}');
         monitor.SetState(js.ToString());
@@ -3173,6 +3175,7 @@ public class RomLineSession : MonoBehaviour
             // ★11-23: 설정 모드 — 탭 줄 = ≡ · 설정 항목(SetTabCount가 칸 수를 맞춰 두었다)
             for (int t = 0; t < RomLineView.PopupTabs; t++)
                 view.SetTab(t, t == 0 ? "홈" : t - 1 < SettingsName.Length ? SettingsName[t - 1] : "", t == settingsCur, false);
+            view.FitTabFonts();
             return;
         }
         int cur = CurTop;
@@ -3181,6 +3184,7 @@ public class RomLineSession : MonoBehaviour
             string name = TopName(t);
             view.SetTab(t, t >= 1 && t <= MotionCount && TabComplete(t - 1) ? "<color=#73E68C>" + name + "</color>" : name, t == cur, false);
         }
+        view.FitTabFonts();   // 11-23: 탭 글자 한 크기(이름이 바뀔 때만 잰다)
         // ★11-17 V0.4: 벽면 확인 창(ShowAsk)은 쓰지 않는다 — 확인 안내는 컨트롤러UI 설명 상자 + 벽면 안내 띠 한 줄(Refresh)
     }
 

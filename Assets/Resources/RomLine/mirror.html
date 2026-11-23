@@ -149,6 +149,7 @@
           <div id="menu"><div id="mList"></div><div id="mDesc"></div></div><div id="mHint"></div></div>
       </div>
       <div class="card" id="result" style="flex-direction:column">
+        <img id="ovImg" alt="측정 전 개요" style="display:none;width:100%;height:auto;border-radius:6px">   <!-- 11-23: 개요 중 = 헤드셋 벽면 판 영상(/wall.jpg) -->
         <div id="resHead"><div><div class="t" id="rTitle"></div><div class="s" id="rSub"></div></div><div id="rScore" style="margin-left:auto;text-align:right"></div></div>
         <table>
           <thead><tr><th class="n">측정</th><th class="a">능동</th><th class="p">압박</th><th class="d" id="thD">차이</th></tr></thead>
@@ -258,7 +259,7 @@ function val(cell, r, on) {
   cell.classList.toggle('opp', !!(on && r && r.o));
 }
 
-let lastGuide = null, lastNote = null, lastMenu = null;
+let lastGuide = null, lastNote = null, lastMenu = null, ovBusy = false;
 function poll() {
   fetch('/state', { cache: 'no-store' }).then(r => r.json()).then(s => {
     // 11-13 같은 주소(:8090)를 추나 미러링과 XR-ROM이 번갈아 연다 — 다른 종류의 상태가 오면 그 쪽 페이지로 새로고침
@@ -291,6 +292,18 @@ function poll() {
         $('mHint').textContent = mn.hint || '';
       }
     } else if (lastMenu !== null) { lastMenu = null; $('mHint').textContent = ''; }
+
+    // ★11-23 측정 전 개요 — 결과표 대신 헤드셋 벽면 판을 그대로(애니메이션 포함 · /wall.jpg를 이어 받는다)
+    const ovOn = !!(s.overview && s.overview.on);
+    $('ovImg').style.display = ovOn ? 'block' : 'none';
+    for (const el of $('result').children) if (el.id !== 'ovImg') el.style.visibility = ovOn ? 'hidden' : '';
+    if (ovOn && !ovBusy) {
+      ovBusy = true;
+      const im = new Image();
+      im.onload = () => { $('ovImg').src = im.src; ovBusy = false; };
+      im.onerror = () => { ovBusy = false; };
+      im.src = '/wall.jpg?t=' + Date.now();
+    }
 
     // 기록 — 확인한 동작만 채운다. ★11-17 결과 창이 떴으면 제목 · 부제 · (평가) 점수 · 칸별 «평가 (실습)» · 오차 칩
     const conf = s.confirmed || '000000', res = s.results || [];
