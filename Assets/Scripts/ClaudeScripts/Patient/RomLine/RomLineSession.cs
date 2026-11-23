@@ -380,6 +380,7 @@ public class RomLineSession : MonoBehaviour
         view.Build(transform, font, new Material(sh));
         freeView.Build(view, transform, view.FreeArea, view.FreeTableTop);
         spaceGauge.Build(view, transform);
+        overview.Build(view, view.Panel);   // ★11-23 측정 전 개요 — 폐색(ApplyToWall)보다 먼저 지어야 판 · 그림도 폐색 셰이더를 받는다
         // ★11-17 폐색 시험: 벽면UI만 현실 깊이에 가려지게(환자가 UI 앞에 보이게). 깊이는 추적이 붙은 뒤 Update에서 한 번 더 켠다.
         RomLineOcclusion.ApplyToWall(view.Panel);
         RomLineOcclusion.ApplyToWall(freeView.AxesRoot, "바닥 3축");   // ★11-18 사용자 «바닥의 노란 선도 폐색» — 환자 · 의자가 선 앞에 보이게
@@ -398,6 +399,7 @@ public class RomLineSession : MonoBehaviour
         view.SetMode(false);
         view.SetTabCount(LastTop + 1);   // 10-16: 자유 측정을 끄면 탭 넷 · 11-23: 동작 여섯으로 나눠 일곱(홈 + 6)
         freeView.SetVisible(true);   // 바닥의 3축 십자는 두 모드가 같이 쓴다
+        OpenOverview("시작");        // ★11-23 사용자 지시: 측정 전에 개요(조작법 · 포인팅 위치 · 자세정렬 체크)를 거친다 — 실습 · 평가 둘 다
 
         if (monitorPort > 0)
         {
@@ -461,6 +463,7 @@ public class RomLineSession : MonoBehaviour
         view.Tick(eye, tipShown, tipValid, tipPos, !home && (freeMode || (!confirmWait && !TabComplete(CurTab))));
         freeView.Tick(eye);
         spaceGauge.Tick(eye);
+        if (overviewOn) overview.Tick(Time.unscaledTime, ovSince);
     }
 
     private void OnDestroy()
@@ -706,6 +709,13 @@ public class RomLineSession : MonoBehaviour
         if (stick.magnitude < 0.3f) stickReady = true;
         bool stickPush = stickReady && stick.magnitude > 0.7f;
         bool aDown = OVRInput.GetDown(OVRInput.Button.One, active);
+
+        // ── 측정 전 개요(11-23) — 떠 있는 동안 다른 조작은 모두 잠근다(스틱 누르기 · 축 잡기 · 홈 메뉴 포함) ──
+        if (overviewOn)
+        {
+            HandleOverview(stick, stickPush, triggerDown, undoTap || undoLong, aTap || aLong);
+            return;
+        }
 
         // ── 스틱 누르기 — 끝점 보정 중이면 끝내기, 아니면 «축 다시 잡기»를 부른다(부른 뒤 스틱을 밀어야 잡힌다) ──
         if (OVRInput.GetDown(OVRInput.Button.PrimaryThumbstick, active))
@@ -1270,6 +1280,7 @@ public class RomLineSession : MonoBehaviour
     /// <summary>탭을 옮긴다 — top 0 홈 · 1 굴곡·신전 · 2 측굴 · 3 회전 · 4 자유 측정(10-14). 재는 중인 탭이 있으면 받지 않는다(false).</summary>
     private bool GoTab(int top, string why)
     {
+        if (overviewOn) { Deny("측정 전 확인 중 — 체크를 마치면 시작합니다"); return false; }   // 11-23: 개요 중엔 탭 이동 잠금(관제 탭 누름 포함)
         if (top == CurTop) return true;
         if (top < 0 || top > LastTop) return false;   // 10-16: 자유 측정을 끄면 FreeTop은 없다
         if (!home && !freeMode)
@@ -1460,6 +1471,191 @@ public class RomLineSession : MonoBehaviour
         LogSummary("끝");
         GoHome("측정 끝");
         Play(sndDone);
+    }
+
+    // ── 측정 전 개요(11-23 사용자 지시 · 시안 D:/CoCoChuna_XR-ROM_측정전개요_시안_V0.5_20261123) ─────────────
+    //   5쪽: 1 조작법 · 2 포인팅 위치 · 3~5 자세정렬 ①②③(CSV «자세정렬» 문구 · 나레이션 자세점검1~3).
+    //   스틱 ◀▶ = 쪽 넘기기(끝에서 돌지 않는다 · 자세 쪽은 체크해야 ▶) · 트리거 = 자세 체크 / 해제 · 5쪽에서 다 체크했으면 측정 시작 ·
+    //   스틱 ▲▼ = 커서 «개요 ↔ 나가기» → 트리거 = 확인 안내(트리거 : 나가기 · B : 취소). 위쪽 탭 줄은 그대로 보인다(지금 탭 = 홈) — 잠그는 것은 안내 상자와 조작.
+    //   ★실습 · 평가 둘 다 거친다(11-23 사용자 «추천대로»). 측정값 초기화(ResetAll)하면 체크도 처음부터 다시 연다.
+    private readonly RomLineOverview overview = new RomLineOverview();
+    private bool overviewOn;
+    private int ovPage;
+    private readonly bool[] ovCheck = new bool[RomLineOverview.PosturePages];
+    private bool ovExitCursor, ovExitAsk;
+    private float ovSince;            // 지금 그림 상태(쪽 들어옴 · 체크 · 해제)가 시작된 때 — 애니메이션 프레임의 기준
+    private string ovWarn = "";
+    private float ovWarnUntil;
+    private AudioSource narrSrc;      // 자세 쪽 나레이션 — 효과음(audioSrc)과 따로 둬서 쪽을 넘기면 끊는다
+    private const string OverviewNarrationPath = "Narrations/Beginner/경추ROM측정/자세점검";   // 실측 나레이션은 초급에만 있다(CLAUDE.md «실측 난이도는 초급 고정»)
+
+    private void OpenOverview(string why)
+    {
+        overviewOn = true;
+        ovPage = 0;
+        for (int i = 0; i < ovCheck.Length; i++) ovCheck[i] = false;
+        ovExitCursor = ovExitAsk = false;
+        ovWarn = "";
+        ovSince = Time.unscaledTime;
+        home = true;
+        menuAsk = false;
+        StopNarration();
+        overview.SetVisible(true);
+        Debug.Log($"[선실측] 개요 — 열림({why}) · {(evalMode ? "평가" : "실습")}");
+        dirty = true;
+    }
+
+    private void CloseOverview(string why)
+    {
+        overviewOn = false;
+        StopNarration();
+        overview.SetVisible(false);
+        Debug.Log($"[선실측] 개요 — 닫힘({why})");
+        dirty = true;
+    }
+
+    private void HandleOverview(Vector2 stick, bool stickPush, bool triggerDown, bool bDown, bool aAny)
+    {
+        if (ovWarn.Length > 0 && Time.unscaledTime > ovWarnUntil) { ovWarn = ""; dirty = true; }
+
+        // 나가기 확인 안내 — 트리거 · B만 듣는다
+        if (ovExitAsk)
+        {
+            if (triggerDown) { Debug.Log("[선실측] 개요 — 나가기(트리거)"); CloseOverview("나가기"); Exit(); return; }
+            if (bDown) { ovExitAsk = false; Debug.Log("[선실측] 개요 — 나가기 취소(B)"); Play(sndUndo); dirty = true; }
+            return;
+        }
+
+        if (stickPush)
+        {
+            bool vertical = Mathf.Abs(stick.y) > 0.7f && Mathf.Abs(stick.x) < 0.5f;
+            bool horizontal = Mathf.Abs(stick.x) > 0.7f && Mathf.Abs(stick.y) < 0.5f;
+            if (vertical || horizontal) stickReady = false;
+            if (vertical)
+            {
+                bool down = stick.y < 0f;
+                if (down != ovExitCursor) { ovExitCursor = down; Debug.Log($"[선실측] 개요 — 커서 → {(down ? "나가기" : "개요")}"); Play(sndPress); dirty = true; }
+            }
+            else if (horizontal) OverviewTurn(stick.x > 0f ? 1 : -1);
+            return;
+        }
+
+        if (triggerDown)
+        {
+            if (ovExitCursor) { ovExitAsk = true; Debug.Log("[선실측] 개요 — 나가기 확인 안내"); Play(sndPress); dirty = true; return; }
+            if (ovPage < 2) { OverviewWarn("스틱 ◀▶ 로 쪽을 넘기세요"); return; }
+            int k = ovPage - 2;
+            bool last = ovPage == RomLineOverview.Pages - 1;
+            if (last && ovCheck[k] && AllOverviewChecked()) { StartFromOverview(); return; }
+            SetOverviewCheck(k, !ovCheck[k], "트리거");
+            return;
+        }
+        if (bDown)
+        {
+            // 자세 쪽의 B = 그 쪽 체크 해제(5쪽은 트리거가 «측정 시작»이라 해제는 B로)
+            if (ovPage >= 2 && ovCheck[ovPage - 2]) SetOverviewCheck(ovPage - 2, false, "B");
+            else OverviewWarn("측정 전 확인 중 — 체크를 마치면 시작합니다");
+            return;
+        }
+        if (aAny) OverviewWarn("측정 전 확인 중 — 체크를 마치면 시작합니다");
+    }
+
+    private void OverviewTurn(int dir)
+    {
+        int next = ovPage + dir;
+        if (next < 0 || next >= RomLineOverview.Pages) return;   // 끝에서 돌지 않는다(시안)
+        if (dir > 0 && ovPage >= 2 && !ovCheck[ovPage - 2]) { OverviewWarn("체크 후 넘어갈 수 있습니다"); return; }
+        ovPage = next;
+        ovSince = Time.unscaledTime;
+        ovWarn = "";
+        Debug.Log($"[선실측] 개요 — 쪽 → {ovPage + 1}/{RomLineOverview.Pages}");
+        Play(sndPress);
+        StopNarration();
+        if (ovPage >= 2) PlayNarration(ovPage - 2);
+        dirty = true;
+    }
+
+    private void SetOverviewCheck(int k, bool on, string why)
+    {
+        ovCheck[k] = on;
+        if (!on) for (int i = k + 1; i < ovCheck.Length; i++) ovCheck[i] = false;   // 순서 보장 — 앞을 풀면 뒤도 푼다(시안)
+        ovSince = Time.unscaledTime;
+        Debug.Log($"[선실측] 개요 — 자세정렬 {k + 1} {(on ? "체크" : "해제")}({why}) · {CountOverviewChecked()}/3");
+        if (on) { Buzz(0.05f, 0.5f); Play(sndMark); } else Play(sndUndo);
+        dirty = true;
+    }
+
+    private bool AllOverviewChecked() { for (int i = 0; i < ovCheck.Length; i++) if (!ovCheck[i]) return false; return true; }
+    private int CountOverviewChecked() { int n = 0; for (int i = 0; i < ovCheck.Length; i++) if (ovCheck[i]) n++; return n; }
+
+    private void OverviewWarn(string w)
+    {
+        ovWarn = w;
+        ovWarnUntil = Time.unscaledTime + 2f;
+        Debug.Log("[선실측] 개요 — 받지 않음 · " + w);
+        Play(sndDeny);
+        dirty = true;
+    }
+
+    private void StartFromOverview()
+    {
+        Debug.Log($"[선실측] 개요 — 측정 시작(트리거) · 자세정렬 3/3 · {(evalMode ? "평가" : "실습")}");
+        CloseOverview("측정 시작");
+        Play(sndDone);
+        home = false;
+        SetFreeMode(false);
+        Resume(RomEntryTab(), "개요 → 측정 시작");
+    }
+
+    private void PlayNarration(int k)
+    {
+        var clip = Resources.Load<AudioClip>(OverviewNarrationPath + (k + 1));
+        if (clip == null) { Debug.LogWarning($"[선실측] ★개요 — 나레이션을 못 찾았다: Resources/{OverviewNarrationPath}{k + 1}"); return; }
+        if (narrSrc == null)
+        {
+            narrSrc = gameObject.AddComponent<AudioSource>();
+            narrSrc.playOnAwake = false;
+            narrSrc.spatialBlend = 0f;
+        }
+        narrSrc.Stop();
+        narrSrc.clip = clip;
+        narrSrc.volume = soundVolume;
+        narrSrc.Play();
+        Debug.Log($"[선실측] 개요 — 나레이션 자세점검{k + 1}({clip.length:F1}초)");
+    }
+
+    private void StopNarration() { if (narrSrc != null && narrSrc.isPlaying) narrSrc.Stop(); }
+
+    /// <summary>개요 중 표시 — 벽면 판(RomLineOverview) · 컨트롤러UI 안내 상자 · 탭 줄. 상태가 바뀔 때만 불린다.</summary>
+    private void RefreshOverview()
+    {
+        overview.Render(ovPage, ovCheck, ovExitCursor, ovExitAsk, ovWarn);
+        view.SetHomeMenu(-1, null, "", "", false);
+        SetSpaceGaugeTab(-1, "개요");
+        view.HideMeasure();
+        for (int i = 0; i < PointCount; i++) view.SetPoint(i, false, Vector3.zero);
+        view.SetTip("");
+
+        int done = CountOverviewChecked();
+        string head = $"<size=72%><color=#5AA2FF>개요 {ovPage + 1}/{RomLineOverview.Pages}</color> · " +
+                      (ovPage == 0 ? "조작법" : ovPage == 1 ? "포인팅 위치" : $"자세정렬 {ovPage - 1}/3 · 체크 {done}/3") + "</size>";
+        string main, keys;
+        if (ovExitAsk) { main = "<color=#FF8C8C>나가기</color>"; keys = "트리거 : 나가기 · B : 취소"; }
+        else if (ovWarn.Length > 0) { main = ovWarn; keys = ovPage >= 2 ? "트리거 : 체크" : "스틱 ◀▶ : 페이지"; }
+        else if (ovPage == 0) { main = "벽면 화면에서 버튼 위치를 확인하세요."; keys = "◀▶ 페이지 · ▼ 나가기"; }
+        else if (ovPage == 1) { main = "동작마다 찍는 두 점을 확인하세요."; keys = "◀▶ 페이지 · ▼ 나가기"; }
+        else
+        {
+            int k = ovPage - 2;
+            bool last = ovPage == RomLineOverview.Pages - 1;
+            if (last && AllOverviewChecked()) { main = "트리거 : 측정 시작"; keys = "◀ 이전 · 트리거 시작 · B 해제"; }
+            else if (ovCheck[k]) { main = "체크했습니다"; keys = "▶ 다음 · 트리거 해제"; }
+            else { main = RomLineOverview.PostureText[k]; keys = "트리거 체크 · ◀ 이전 · ▼ 나가기"; }
+        }
+        string guide = head + "\n" + main + "\n<size=72%><color=#FFF233>" + keys + "</color></size>";
+        string note = ovExitCursor ? "<color=#FFF233>▶ 나가기</color>" : "▼ 나가기";
+        view.SetGuide(guide, note);
+        RefreshTabs();
     }
 
     /// <summary>축 다시 잡기를 부른다 / 그만둔다. 부른 동안 스틱을 밀면 잡힌다(HandleInput).</summary>
@@ -2037,6 +2233,7 @@ public class RomLineSession : MonoBehaviour
         index = 0;
         noteText = "";
         Debug.Log($"[선실측] 리셋 — 전체 측정 결과를 지웠다(자유 측정의 점 {freePoints}개 포함) ({why})");
+        OpenOverview("측정값 초기화");   // ★11-23: 다음 측정 전에 다시 개요(체크도 처음부터)
         RomLineDevLog.Save("측정값 초기화", tipOffset * 1000f);
         Play(sndUndo);
         dirty = true;
@@ -2412,6 +2609,7 @@ public class RomLineSession : MonoBehaviour
     private void Refresh()
     {
         if (freeMode) { view.SetHomeMenu(-1, null, "", "", false); SetSpaceGaugeTab(-1, "자유 측정"); RefreshFree(); return; }
+        if (overviewOn) { dirty = false; RefreshOverview(); return; }   // 11-23 측정 전 개요
         dirty = false;
         RefreshSpaceGauge();
 

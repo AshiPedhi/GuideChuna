@@ -1216,6 +1216,12 @@ public class RomLineView
         return lr;
     }
 
+    /// <summary>11-23: 측정 전 개요(RomLineOverview)가 같은 판 · 글꼴로 그리게 연다.</summary>
+    internal Transform Quad(Transform parent, string name, Vector2 center, Vector2 size, Color c, int order) => MakeQuad(parent, name, center, size, c, order);
+    internal TMP_FontAsset FontBold => fontB;
+    internal TMP_FontAsset FontMedium => fontM;
+    internal TMP_FontAsset FontLight => fontL;
+
     private Transform MakeQuad(Transform parent, string name, Vector2 center, Vector2 size, Color c, int order)
     {
         var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
