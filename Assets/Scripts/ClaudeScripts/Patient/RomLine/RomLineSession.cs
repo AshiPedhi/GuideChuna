@@ -298,6 +298,8 @@ public class RomLineSession : MonoBehaviour
             if (freeMode || home) return false;
             int tab = CurTab;
             if (TabComplete(tab)) return false;
+            if (confirmWait) return false;              // 11-23: 세 직선을 다 찍었으면 넘어가면서 저장한다(GoTab)
+            if (backupMotion == tab) return true;       // 11-23: 다시 재는 중 — 점이 없어도 떠나려면 안내를 거친다
             for (int i = GroupStart(GroupOf(tab, 0)), end = GroupStart(GroupOf(tab, 2)) + 2; i < end; i++)
                 if (has[i]) return true;
             return false;
@@ -998,7 +1000,9 @@ public class RomLineSession : MonoBehaviour
         if (home) { Deny("홈 — 스틱 좌우 : 잴 탭 고르기 · 스틱 위아래 : 메뉴"); return; }
         if (freeMode) { FreeMark(pos, shake); return; }
         // ★10-13 사용자 지시: 확인은 트리거다 — 안내에 뜬 각을 보고 한 번 더 당기면 그때 결과표에 기록된다.
-        if (confirmWait) { if (Time.unscaledTime - waitSince >= ConfirmGuard) Confirm("트리거"); return; }
+        // ★11-23 사용자 지시: 확인 트리거를 없앴다 — 스틱으로 다른 탭으로 넘어가면 저장된다(GoTab). 여기서 트리거는 안내만.
+        if (confirmWait) { Deny("세 직선을 다 찍었다 — 스틱 ◀▶ : 저장하고 다음 탭 · 다시 찍으려면 B"); return; }
+        leaveArmed = false;   // 11-23: 다시 재는 중 «한 번 더 넘기면 되돌림» 안내는 점을 찍으면 풀린다
         if (TabComplete(CurTab))
         {
             Deny(Done ? "측정이 끝났다 — 다시 재려면 홈 메뉴 «측정값 초기화» · 그 탭만이면 A 길게 : 이 탭 초기화"
@@ -1081,7 +1085,7 @@ public class RomLineSession : MonoBehaviour
             confirmWait = true;
             waitSince = Time.unscaledTime;
             Play(sndDone);
-            Debug.Log($"[선실측] 확인 대기 — {MotionName[MotionOf(group)]}의 세 직선을 다 찍었다 · 트리거 : 확인(기록) → {NextName(MotionOf(group))}");
+            Debug.Log($"[선실측] 확인 대기 — {MotionName[MotionOf(group)]}의 세 직선을 다 찍었다 · 스틱 ◀▶로 넘어가면 저장(11-23) → {NextName(MotionOf(group))}");
         }
         else group++;
     }
@@ -1268,7 +1272,28 @@ public class RomLineSession : MonoBehaviour
     {
         if (top == CurTop) return true;
         if (top < 0 || top > LastTop) return false;   // 10-16: 자유 측정을 끄면 FreeTop은 없다
-        if (TabLocked) { Deny(LockText()); return false; }
+        if (!home && !freeMode)
+        {
+            // ★11-23 사용자 지시: 세 직선을 다 찍은 탭은 <b>넘어가면 저장</b>(확인 트리거 대신).
+            if (confirmWait)
+            {
+                SaveCurrent(why);
+                if (FinishIfDone()) return true;
+            }
+            // 다시 재던 탭을 다 찍지 않고 넘기면 — 한 번은 막고 안내, 한 번 더 넘기면 이전 기록으로 되돌리고 넘어간다.
+            else if (backupMotion == CurTab)
+            {
+                if (!leaveArmed)
+                {
+                    leaveArmed = true;
+                    Deny("측정이 완료되지 않았습니다 — 한 번 더 넘기면 이전 기록으로 돌아갑니다");
+                    return false;
+                }
+                RestoreBackup(why);
+                if (FinishIfDone()) return true;
+            }
+            else if (TabLocked) { Deny(LockText()); return false; }
+        }
         menuAsk = false;   // 11-17: 탭을 옮기면 확인 안내는 닫힌다(홈에 다시 오면 ROM부터 — GoHome)
         if (top == 0) { GoHome(why); return true; }
         home = false;
@@ -1332,19 +1357,101 @@ public class RomLineSession : MonoBehaviour
         return "측정 끝";
     }
 
-    /// <summary>동작 하나(세 직선)를 확인한다 — 같은 탭의 다음 동작으로, 탭을 다 쟀으면 다음 탭으로 저절로 넘어간다.</summary>
-    private void Confirm(string why)
+    /// <summary>
+    /// 지금 동작(세 직선을 다 찍은)을 기록한다 — ★11-23 사용자 지시: 확인 트리거 대신 <b>스틱으로 다른 탭으로 넘어가면 저절로 저장</b>(GoTab이 부른다).
+    /// 저장하면 그 동작은 B(undo)로 안 풀린다. 다시 재던 동작이면 보관해 둔 이전 기록을 버린다.
+    /// </summary>
+    private void SaveCurrent(string why)
     {
         if (!confirmWait) return;
-        int m = MotionOf(group), tab = m;
+        int m = MotionOf(group);
         confirmed[m] = true;
         confirmWait = false;
+        leaveArmed = false;
+        if (backupMotion == m) backupMotion = -1;   // 새 값으로 저장 — 이전 기록은 버린다
         lastConfirmedTab = m / 2;   // 공간 각도기(11-16) — 면 번호(11-23: 탭은 동작이 됐지만 각도기는 면 단위 그대로)
         Debug.Log($"[선실측] 확인 — {MotionName[m]} · 능동 {(results[m * 2].valid ? results[m * 2].angle.ToString("F1") : "—")}° · " +
                   $"압박 {(results[m * 2 + 1].valid ? results[m * 2 + 1].angle.ToString("F1") : "—")}° ({why})");
         Buzz(0.06f, 0.6f);
         SaveBaselineIfPractice("확인");
         SaveUpload("확인 " + MotionName[m]);
+    }
+
+    /// <summary>6동작을 다 저장했으면 홈으로(결과 창). 다 했으면 true.</summary>
+    private bool FinishIfDone()
+    {
+        if (!Done) return false;
+        LogSummary("끝");
+        GoHome("측정 끝");
+        Play(sndDone);
+        return true;
+    }
+
+    // ── 다시 재기(11-23 사용자 지시) ── 저장된 탭을 A 길게로 초기화하면 그 동작의 기록을 여기에 보관한다.
+    //   다 찍지 않고 스틱으로 넘기면 한 번은 막고 안내(leaveArmed) → 한 번 더 넘기면 보관한 기록을 되살리고 넘어간다. 새로 다 찍어 저장하면 버린다.
+    //   한 번에 하나뿐이다 — 다시 재는 탭은 끝내거나 되돌리기 전에는 떠날 수 없다(GoTab).
+    private int backupMotion = -1;
+    private bool leaveArmed;
+    private readonly Vector3[] bkPoints = new Vector3[6];
+    private readonly bool[] bkHas = new bool[6];
+    private readonly Vector3[] bkExtra = new Vector3[3];
+    private readonly bool[] bkHasExtra = new bool[3];
+    private readonly RomLineResult[] bkResults = new RomLineResult[2], bkCmp = new RomLineResult[2];
+    private readonly RomLineDirect[] bkDirect = new RomLineDirect[2], bkCmpDirect = new RomLineDirect[2];
+
+    private void CopyMotion(int m, bool toBackup)
+    {
+        int p0 = GroupStart(GroupOf(m, 0)), g0 = GroupOf(m, 0);
+        for (int k = 0; k < 6; k++)
+        {
+            if (toBackup) { bkPoints[k] = points[p0 + k]; bkHas[k] = has[p0 + k]; }
+            else { points[p0 + k] = bkPoints[k]; has[p0 + k] = bkHas[k]; }
+        }
+        for (int k = 0; k < 3; k++)
+        {
+            if (toBackup) { bkExtra[k] = extra[g0 + k]; bkHasExtra[k] = hasExtra[g0 + k]; }
+            else { extra[g0 + k] = bkExtra[k]; hasExtra[g0 + k] = bkHasExtra[k]; }
+        }
+        for (int k = 0; k < 2; k++)
+        {
+            int r = m * 2 + k;
+            if (toBackup) { bkResults[k] = results[r]; bkDirect[k] = direct[r]; }
+            else { results[r] = bkResults[k]; direct[r] = bkDirect[k]; }
+            if (r < cmpResults.Length)
+            {
+                if (toBackup) { bkCmp[k] = cmpResults[r]; bkCmpDirect[k] = cmpDirect[r]; }
+                else { cmpResults[r] = bkCmp[k]; cmpDirect[r] = bkCmpDirect[k]; }
+            }
+        }
+    }
+
+    /// <summary>다시 재던 동작을 보관한 이전 기록으로 되돌린다(저장된 상태로).</summary>
+    private void RestoreBackup(string why)
+    {
+        int m = backupMotion;
+        if (m < 0) return;
+        CopyMotion(m, false);
+        confirmed[m] = true;
+        confirmWait = false;
+        backupMotion = -1;
+        leaveArmed = false;
+        index = 0;
+        group = GroupOf(m, 2);
+        lastConfirmedTab = m / 2;
+        SetSpaceGaugeTab(-1, "이전 기록으로 되돌림");   // 각도기 자리를 다시 정한다
+        Debug.Log($"[선실측] 이전 기록으로 되돌림 — {MotionName[m]} · 능동 {(results[m * 2].valid ? results[m * 2].angle.ToString("F1") : "—")}° · " +
+                  $"압박 {(results[m * 2 + 1].valid ? results[m * 2 + 1].angle.ToString("F1") : "—")}° ({why})");
+        SaveBaselineIfPractice("되돌림");
+        SaveUpload("되돌림 " + MotionName[m]);
+        dirty = true;
+    }
+
+    /// <summary>동작 하나(세 직선)를 확인한다 — 다음 덜 잰 탭으로 저절로 넘어간다. 11-23부터 관제 화면의 «확인» 버튼만 부른다(헤드셋은 스틱으로 넘기면 저장 — GoTab).</summary>
+    private void Confirm(string why)
+    {
+        if (!confirmWait) return;
+        int m = MotionOf(group), tab = m;
+        SaveCurrent(why);
         int next = NextTab(tab);
         if (next >= 0) { Resume(next, "확인"); return; }
 
@@ -1873,6 +1980,9 @@ public class RomLineSession : MonoBehaviour
     /// <summary>탭 하나(동작 하나 · 세 직선)를 지우고 그 탭의 처음부터 다시 잰다 — A/X 길게(11-23 · 종전 B/Y 길게 · 10-12 저녁). 다른 동작은 그대로 남는다.</summary>
     private void ResetTab(int tab, string why)
     {
+        // ★11-23: 저장된 동작을 초기화하면 그 기록을 보관한다 — 다시 재다 그만두면(스틱 두 번) 되살린다. 다시 재는 중에 또 초기화하면 보관한 것은 그대로.
+        if (confirmed[tab]) { CopyMotion(tab, true); backupMotion = tab; }
+        leaveArmed = false;
         for (int ph = 0; ph < 3; ph++)
         {
             int g = GroupOf(tab, ph), st = GroupStart(g);
@@ -1903,6 +2013,8 @@ public class RomLineSession : MonoBehaviour
         for (int i = 0; i < PointCount; i++) has[i] = false;
         for (int i = 0; i < GroupCount; i++) hasExtra[i] = false;
         for (int i = 0; i < 6; i++) confirmed[i] = false;
+        backupMotion = -1;       // 11-23: 다시 재기 보관도 버린다
+        leaveArmed = false;
         lastConfirmedTab = -1;   // 공간 각도기(11-16)
         if (resultOn) resultOffWhy = "측정값 초기화 · " + why;   // 결과 창(11-17)
         frame = axes;   // 고정 3축은 그대로다
@@ -2333,9 +2445,9 @@ public class RomLineSession : MonoBehaviour
             string av = results[cm * 2].valid ? results[cm * 2].angle.ToString("F1") + "°" : "—";
             string pv = results[cm * 2 + 1].valid ? results[cm * 2 + 1].angle.ToString("F1") + "°" : "—";
             string dv = DiffText(cm);   // ★10-15 사용자 지시: 압박 뒤에 « / 차이»
-            forMonitor = instruction = $"{MotionName[cm]} 측정 완료 · 능동 {av} · 압박 {pv} / {dv} · 중립으로 돌아간 뒤 트리거 : 확인";
+            forMonitor = instruction = $"{MotionName[cm]} 측정 완료 · 능동 {av} · 압박 {pv} / {dv} · 스틱 ◀▶ : 저장하고 다음 탭";
             guide = $"<color=#73E68C>{MotionName[cm]}</color>\n능동 {av}\n압박 {pv} / {dv}";   // 안내는 폭이 좁다 — 줄을 나눈다
-            if (guideNote.Length == 0) guideNote = "트리거 : 기록";
+            if (guideNote.Length == 0) guideNote = "스틱 ◀▶ : 저장 · 다음 탭";   // 11-23: 확인 트리거 대신 넘어가면 저장
         }
         else if (TabComplete(tab))
         {
@@ -2354,6 +2466,7 @@ public class RomLineSession : MonoBehaviour
             guide = $"{MotionName[cm]} · {PhaseName[PhaseOf(group)]}  <color=#FFF233>{Dots(index, SizeOf(group))}</color>";   // 찍을 점만큼 동그라미 — 찍으면 채운다
             forMonitor = instruction + $"  ({PointName[(int)p]} · {SizeOf(group)}점 중 {index + 1}번째)";   // 모니터에는 찍을 점도 남긴다
             if (guideNote.Length == 0 && PhaseOf(group) == 2 && results[cm * 2].valid) guideNote = "능동 " + results[cm * 2].angle.ToString("F1") + "°";   // 압박을 재는 동안 방금 잰 능동 값
+            if (guideNote.Length == 0 && backupMotion == cm) guideNote = "다시 재는 중 · 그만두려면 스틱 ◀▶ 두 번(이전 기록)";   // 11-23
         }
         view.SetTip(tipText);
         view.SetGuide(guide, guideNote);
