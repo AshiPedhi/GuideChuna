@@ -278,6 +278,10 @@ public class RomLineView
         wallBat.root.localPosition = new Vector3(PanelW * 0.5f - 0.012f, PanelH * 0.5f - 0.03f, 0f);
         nearBat = MakeBattery(guide, "배터리(컨트롤러)", Fs(PxSmall) * 0.085f, Fs(PxSmall), fontM, true);
         SetBattery(-1, false);
+        // ★11-23 사용자 지시: 배터리는 관제 미러링 화면에만 남긴다 — 헤드셋의 두 아이콘(벽면 · 컨트롤러UI)은 끈다.
+        //   잔량 읽기(RomLineSession.PollBattery)와 관제 화면으로 보내는 값은 그대로다. 다시 보이려면 이 두 줄만 지운다.
+        wallBat.root.gameObject.SetActive(false);
+        nearBat.root.gameObject.SetActive(false);
         LayoutGuide(0f, 0f);
     }
 
