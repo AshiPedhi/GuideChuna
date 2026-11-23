@@ -222,7 +222,7 @@ public class RomLineSession : MonoBehaviour
     private const int MenuRom = 0, MenuReset = 1, MenuSettings = 2, MenuExit = 3;
     private static readonly string[] MenuLabel = { "ROM", "측정값 초기화", "설정", "나가기" };
     // 설정 안의 항목(탭) — 지금은 끝점 보정 하나. 둘 이상이 되면 확인 안내 중 스틱 좌우가 이 탭을 옮긴다(위 탭 줄은 안 옮긴다 · 시안 ⑦).
-    private static readonly string[] SettingsName = { "끝점 보정", "화면 색" };   // 11-23: «화면 색»(컨트롤러UI 색 프리셋) 추가 — 설정 모드 탭 줄 순서(settingsCur − 1)
+    private static readonly string[] SettingsName = { "끝점 보정", "화면 색", "가림 거리" };   // 11-23: «가림 거리»(폐색 상한) 추가   // 11-23: «화면 색»(컨트롤러UI 색 프리셋) 추가 — 설정 모드 탭 줄 순서(settingsCur − 1)
     private int menuCursor = MenuRom;
     private bool menuAsk;                 // 설명 상자에 확인 안내가 떠 있다(초기화 · 설정 · 나가기)
     private bool confirmWait;             // 동작 하나(세 직선)를 다 찍었다 — A/X(확인)를 기다린다
@@ -397,6 +397,9 @@ public class RomLineSession : MonoBehaviour
         LoadTipOffset();
         themeSaved = Mathf.Clamp(PlayerPrefs.GetInt(ThemeKey, 0), 0, RomLineView.ThemeName.Length - 1);   // 11-23 컨트롤러UI 색 프리셋(기기에 저장)
         view.SetTheme(themeSaved);
+        occSaved = Mathf.Clamp(PlayerPrefs.GetInt(OccKey, 2), 0, OccChoices.Length - 1);   // 11-23 설정 › 가림 거리(기기에 저장)
+        occPickIdx = occSaved;
+        RomLineOcclusion.SetMaxDistance(OccChoices[occSaved]);
         view.SetMode(false);
         view.SetTabCount(LastTop + 1);   // 10-16: 자유 측정을 끄면 탭 넷 · 11-23: 동작 여섯으로 나눠 일곱(홈 + 6)
         freeView.SetVisible(true);   // 바닥의 3축 십자는 두 모드가 같이 쓴다
@@ -2576,7 +2579,11 @@ public class RomLineSession : MonoBehaviour
     private bool settingsMode;
     private int settingsCur = 1;      // 0 = ≡(홈 메뉴로) · 1.. = SettingsName[settingsCur - 1]
     private int colorPickIdx;
-    private const int SetCalib = 1, SetColor = 2;
+    private const int SetCalib = 1, SetColor = 2, SetOcc = 3;
+    // ── 설정 › 가림 거리(11-23 사용자 지시) ── 이 거리 안의 현실 물체(환자 · 손)만 벽면UI를 가린다. 더 먼 방 벽 · 가구는 무시. 기기에 저장.
+    private static readonly float[] OccChoices = { 1.0f, 1.5f, 1.8f, 2.5f };
+    private const string OccKey = "RomLine.OccMaxDistance";
+    private int occSaved = 2, occPickIdx = 2;   // 기본 1.8m(11-17 값)
 
     private string MenuHint() => menuAsk ? MenuAskHint : MenuListHint;
 
@@ -2597,6 +2604,7 @@ public class RomLineSession : MonoBehaviour
         if (!settingsMode) return;
         settingsMode = false;
         if (view.ThemeIndex != themeSaved) view.SetTheme(themeSaved);   // 정하지 않은 미리 보기는 원래 색으로
+        if (occPickIdx != occSaved) { occPickIdx = occSaved; RomLineOcclusion.SetMaxDistance(OccChoices[occSaved]); }   // 가림 거리도
         view.SetTabCount(LastTop + 1);
         Debug.Log($"[선실측] 설정 — 나감({why})");
         dirty = true;
@@ -2629,6 +2637,15 @@ public class RomLineSession : MonoBehaviour
                 if (menuCursor != MenuSettings) ExitSettings("커서가 설정을 벗어남");
                 return;
             }
+            if (settingsCur == SetOcc)
+            {
+                int on = OccChoices.Length;
+                occPickIdx = (occPickIdx + (stick.y < 0f ? 1 : -1) + on) % on;
+                RomLineOcclusion.SetMaxDistance(OccChoices[occPickIdx]);   // 미리 보기 — 바로 적용
+                Play(sndPress);
+                dirty = true;
+                return;
+            }
             if (settingsCur != SetColor) return;
             int n = RomLineView.ThemeName.Length;
             colorPickIdx = (colorPickIdx + (stick.y < 0f ? 1 : -1) + n) % n;
@@ -2645,6 +2662,17 @@ public class RomLineSession : MonoBehaviour
         if (!triggerDown) return;
         if (settingsCur == 0) { MoveSettingsTab(SetCalib); return; }
         if (settingsCur == SetCalib) { Debug.Log("[선실측] 설정 — 끝점 보정 시작(트리거)"); Buzz(0.12f, 0.8f); BeginCalibration(); return; }
+        if (settingsCur == SetOcc)
+        {
+            occSaved = occPickIdx;
+            PlayerPrefs.SetInt(OccKey, occSaved);
+            PlayerPrefs.Save();
+            Debug.Log($"[선실측] 가림 거리 — {OccChoices[occSaved]:F1}m로 정했다(기기에 저장)");
+            Buzz(0.08f, 0.6f);
+            Play(sndMark);
+            dirty = true;
+            return;
+        }
         // 화면 색 — 정하기
         themeSaved = colorPickIdx;
         PlayerPrefs.SetInt(ThemeKey, themeSaved);
@@ -2658,8 +2686,10 @@ public class RomLineSession : MonoBehaviour
     private void MoveSettingsTab(int next)
     {
         if (settingsCur == SetColor && view.ThemeIndex != themeSaved) view.SetTheme(themeSaved);   // 정하지 않고 떠나면 원래 색
+        if (settingsCur == SetOcc && occPickIdx != occSaved) RomLineOcclusion.SetMaxDistance(OccChoices[occSaved]);   // 정하지 않고 떠나면 원래 거리
         settingsCur = next;
         colorPickIdx = themeSaved;
+        occPickIdx = occSaved;
         Debug.Log($"[선실측] 설정 — 탭 → {(settingsCur == 0 ? "≡(메뉴 목록)" : SettingsName[settingsCur - 1])}");
         Play(sndPress);
         dirty = true;
@@ -2679,6 +2709,23 @@ public class RomLineSession : MonoBehaviour
             guide = "끝점 보정\n" + SubInfo + "컨트롤러 끝점을 다시 맞춘다</size>";
             note = MenuKey + "트리거 : 시작 · ◀▶ 설정 탭 · B : 메뉴" + MenuKeyEnd;
             band = "설정 · 끝점 보정 — 트리거 : 시작 · ◀▶ : 설정 탭 · B : 메뉴";
+        }
+        else if (settingsCur == SetOcc)
+        {
+            var ob = new StringBuilder(160);   // 설정 상태가 바뀔 때만
+            ob.Append("가림 거리\n").Append(SubInfo);
+            for (int i = 0; i < OccChoices.Length; i++)
+            {
+                if (i > 0) ob.Append("  ");
+                string v = OccChoices[i].ToString("0.0", CultureInfo.InvariantCulture) + "m";
+                if (i == occPickIdx) ob.Append("<color=#FFF233>▶ ").Append(v).Append("</color>");
+                else ob.Append(v);
+                if (i == occSaved) ob.Append("(지금)");
+            }
+            ob.Append("\n이 거리 안의 사람 · 손만 화면을 가린다").Append(occOn ? "" : " · 이 기기는 폐색 꺼짐").Append("</size>");
+            guide = ob.ToString();
+            note = MenuKey + "▲▼ 고르기 · 트리거 : 정하기 · B : 메뉴" + MenuKeyEnd;
+            band = "설정 · 가림 거리 — " + OccChoices[occPickIdx].ToString("0.0", CultureInfo.InvariantCulture) + "m 미리 보기 · ▲▼ : 고르기 · 트리거 : 정하기 · B : 메뉴";
         }
         else
         {
@@ -2724,7 +2771,7 @@ public class RomLineSession : MonoBehaviour
             case MenuReset:
                 return "이번 판에 잰 값을\n모두 지운다\n" + MenuKey + "트리거 : 선택" + MenuKeyEnd;
             case MenuSettings:
-                return "끝점 보정 ·\n화면 색\n" + MenuKey + "스틱 ▶ : 설정 항목" + MenuKeyEnd;   // 11-23: 커서만 와도 탭 줄이 설정 항목으로
+                return "끝점 보정 · 화면 색 ·\n가림 거리\n" + MenuKey + "스틱 ▶ : 설정 항목" + MenuKeyEnd;   // 11-23: 커서만 와도 탭 줄이 설정 항목으로
             default:
                 return "로비로 돌아간다\n"
                      + (AnyPointTaken() ? "잰 값은 기기에 남는다\n" : "")
@@ -2749,7 +2796,7 @@ public class RomLineSession : MonoBehaviour
         {
             case MenuRom: return "메뉴 · ROM — 경추 ROM 측정을 시작한다(" + GuidedTabName[RomEntryTab()] + ") · 트리거 : 측정 시작";
             case MenuReset: return "메뉴 · 측정값 초기화 — 이번 판에 잰 값을 모두 지운다 · 트리거 : 선택";
-            case MenuSettings: return "메뉴 · 설정 — 끝점 보정 · 화면 색 · 스틱 ▶ : 설정 항목";
+            case MenuSettings: return "메뉴 · 설정 — 끝점 보정 · 화면 색 · 가림 거리 · 스틱 ▶ : 설정 항목";
             default: return "메뉴 · 나가기 — 로비로 돌아간다 · 트리거 : 선택";
         }
     }

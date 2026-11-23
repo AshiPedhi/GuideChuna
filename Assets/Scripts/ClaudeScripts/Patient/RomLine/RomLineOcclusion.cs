@@ -19,7 +19,24 @@ public static class RomLineOcclusion
     /// ★11-17 사용자 기기 확인: 벽면UI(3.2m 앞)가 통째로 안 보였다 = 방 벽 · 가구가 판보다 가까워 전부 가려졌다(«너 말대로 거리 때문이네»).
     ///   → 현실 깊이가 이 거리(m)보다 먼 자리는 가리지 않는다(Assets/Shaders/RomLineOccMax.cginc). 환자 0.4~1.2m · 손은 더 가깝다(계산).
     /// </summary>
-    public const float OccluderMaxDistance = 1.8f;
+    public const float OccluderMaxDistance = 1.8f;   // 기본값 — ★11-23부터 설정 › 가림 거리로 바꿀 수 있다(MaxDistance · SetMaxDistance)
+    /// <summary>지금 가림 거리 상한(m). 설정 › 가림 거리가 바꾼다(11-23 사용자 지시).</summary>
+    public static float MaxDistance { get; private set; } = OccluderMaxDistance;
+    private static readonly System.Collections.Generic.List<Material> applied = new System.Collections.Generic.List<Material>(256);   // 폐색을 입힌 머티리얼 — 거리를 바꿀 때 전부 다시 넣는다
+
+    /// <summary>가림 거리 상한을 바꾼다 — 이미 폐색을 입힌 머티리얼 전부에 넣는다(설정에서 고를 때만 · 매 프레임 아님).</summary>
+    public static void SetMaxDistance(float d)
+    {
+        MaxDistance = d;
+        int live = 0;
+        for (int i = applied.Count - 1; i >= 0; i--)
+        {
+            if (applied[i] == null) { applied.RemoveAt(i); continue; }
+            applied[i].SetFloat(OccMaxId, d);
+            live++;
+        }
+        Debug.Log($"[선실측] 폐색 — 가림 거리 {d:F1}m(머티리얼 {live}개)");
+    }
     private static readonly int OccAlphaId = Shader.PropertyToID("_OccludedAlpha");
     /// <summary>★11-17 사용자: 가려진 곳을 완전히 비우지 말고 살짝 보이게 — 가려진 자리의 알파 배율(0 = 완전히 비움 · 1 = 안 가림).</summary>
     public const float OccludedAlpha = 0.25f;
@@ -42,7 +59,8 @@ public static class RomLineOcclusion
             Material m = t.fontMaterial;   // 글자마다 인스턴스(한 번) — 원본 글꼴 asset은 건드리지 않는다
             if (m == null || m.shader == tmpSh) continue;
             m.shader = tmpSh;
-            m.SetFloat(OccMaxId, OccluderMaxDistance);
+            m.SetFloat(OccMaxId, MaxDistance);
+            applied.Add(m);
             m.SetFloat(OccAlphaId, OccludedAlpha);
             texts++;
         }
@@ -52,7 +70,8 @@ public static class RomLineOcclusion
             Material m = r.sharedMaterial;
             if (m == null || m.shader == wallSh || m.shader.name != "Sprites/Default") continue;
             r.material.shader = wallSh;   // 인스턴스 — r.material.color로 바꾸던 색은 _Color 그대로 남는다
-            r.material.SetFloat(OccMaxId, OccluderMaxDistance);
+            r.material.SetFloat(OccMaxId, MaxDistance);
+            applied.Add(r.material);
             r.material.SetFloat(OccAlphaId, OccludedAlpha);
             quads++;
         }
@@ -72,7 +91,7 @@ public static class RomLineOcclusion
         if (mgr == null) { mgr = host.AddComponent<Meta.XR.EnvironmentDepth.EnvironmentDepthManager>(); added = mgr; }
         mgr.enabled = true;
         mgr.OcclusionShadersMode = Meta.XR.EnvironmentDepth.OcclusionShadersMode.SoftOcclusion;   // 경계가 딱딱하면 오려 붙인 것처럼 보인다
-        Debug.Log($"[선실측] 폐색 — 켬({why}) · 부드러운 폐색 · 손도 깊이에 남긴다 · 가림 거리 상한 {OccluderMaxDistance:F1}m(더 먼 방 벽 · 가구는 무시) · 가려진 곳 알파 {OccludedAlpha:F2}");
+        Debug.Log($"[선실측] 폐색 — 켬({why}) · 부드러운 폐색 · 손도 깊이에 남긴다 · 가림 거리 상한 {MaxDistance:F1}m(더 먼 방 벽 · 가구는 무시) · 가려진 곳 알파 {OccludedAlpha:F2}");
         return true;
     }
 
