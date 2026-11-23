@@ -1640,24 +1640,14 @@ public class RomLineSession : MonoBehaviour
         for (int i = 0; i < PointCount; i++) view.SetPoint(i, false, Vector3.zero);
         view.SetTip("");
 
-        int done = CountOverviewChecked();
-        string head = $"<size=72%><color=#5AA2FF>개요 {ovPage + 1}/{RomLineOverview.Pages}</color> · " +
-                      (ovPage == 0 ? "조작법" : ovPage == 1 ? "포인팅 위치" : $"자세정렬 {ovPage - 1}/3 · 체크 {done}/3") + "</size>";
-        string main, keys;
-        if (ovExitAsk) { main = "<color=#FF8C8C>나가기</color>"; keys = "트리거 : 나가기 · B : 취소"; }
-        else if (ovWarn.Length > 0) { main = ovWarn; keys = ovPage >= 2 ? "트리거 : 체크" : "스틱 ◀▶ : 페이지"; }
-        else if (ovPage == 0) { main = "벽면 화면에서 버튼 위치를 확인하세요."; keys = "◀▶ 페이지 · ▼ 나가기"; }
-        else if (ovPage == 1) { main = "동작마다 찍는 두 점을 확인하세요."; keys = "◀▶ 페이지 · ▼ 나가기"; }
+        // ★11-23 사용자 지시: 개요 중 컨트롤러UI는 <b>잠금 표시만</b> — 안내 글은 넣지 않는다(쪽 · 체크 안내 · 알림은 벽면 판). 할 수 있는 건 나가기뿐.
+        string guide, note;
+        if (ovExitAsk) { guide = "<color=#FF8C8C>나가기</color>"; note = "트리거 : 나가기 · B : 취소"; }
         else
         {
-            int k = ovPage - 2;
-            bool last = ovPage == RomLineOverview.Pages - 1;
-            if (last && AllOverviewChecked()) { main = "트리거 : 측정 시작"; keys = "◀ 이전 · 트리거 시작 · B 해제"; }
-            else if (ovCheck[k]) { main = "체크했습니다"; keys = "▶ 다음 · 트리거 해제"; }
-            else { main = RomLineOverview.PostureText[k]; keys = "트리거 체크 · ◀ 이전 · ▼ 나가기"; }
+            guide = "<color=#A9B0BA>잠금</color>  <size=72%>측정 전 확인 중</size>";
+            note = ovExitCursor ? "<color=#FFF233>▶ 나가기 · 트리거</color>" : "▼ 나가기";
         }
-        string guide = head + "\n" + main + "\n<size=72%><color=#FFF233>" + keys + "</color></size>";
-        string note = ovExitCursor ? "<color=#FFF233>▶ 나가기</color>" : "▼ 나가기";
         view.SetGuide(guide, note);
         RefreshTabs();
     }
