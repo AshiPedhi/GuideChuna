@@ -197,6 +197,10 @@ public class RomLineView
         wideLine.fontSizeMax = 0.26f;
         wideNote.fontSizeMin = 0.10f;
         wideNote.fontSizeMax = 0.17f;
+        // ★11-23 사용자 지시: 전면UI 하부의 탭 줄 · 안내 띠를 없앤다 — 탭 · 안내는 컨트롤러UI에만(관제 화면은 /state로 따로 그린다).
+        //   만들기는 그대로 두고 끈다(글을 넣는 코드가 그대로 돌아도 보이지 않게). 되살리려면 이 두 줄만 지운다.
+        band.gameObject.SetActive(false);
+        popup.gameObject.SetActive(false);
 
         // ── 안내(10-13 사용자 지시) ── 판을 없앴다. 반투명 테두리 안에 글만 띄우고, <b>헤드셋이 보는 쪽을 따라온다</b>(Tick).
         //   윗줄 = 지금 할 일 한 문장(«굴곡 · 중립을 측정하세요» · «굴곡 측정 완료 …») · 아랫줄 = 알림이 있을 때만.
@@ -589,12 +593,25 @@ public class RomLineView
     /// 결과 창을 켜고 끈다(상태가 바뀔 때만 부른다). eval = 평가 점수가 난 결과(값 칸 · 차이 칸을 평가 칸으로 바꾼다).
     /// 끄면 맨 위 띠는 다시 비고 값 · 차이 칸이 돌아온다.
     /// </summary>
+    /// <summary>11-23 사용자 지시: 측정값 판 위 타이틀(«XR-ROM 경추 실습/평가») — 결과 창이 아닐 때 맨 위 띠에 둔다.</summary>
+    public void SetIdleTitle(string title)
+    {
+        idleTitle = title ?? "";
+        if (resultShown) return;
+        resultTitle.text = idleTitle;
+        resultSub.text = "";
+        bool show = idleTitle.Length > 0;
+        if (resultTitleRoot.gameObject.activeSelf != show) resultTitleRoot.gameObject.SetActive(show);
+    }
+    private string idleTitle = "";
+
     public void SetResultWindow(bool on, bool eval, string title, string sub)
     {
         eval &= on;
-        resultTitle.text = on ? title : "";
+        resultTitle.text = on ? title : idleTitle;
         resultSub.text = on ? sub : "";
-        if (resultTitleRoot.gameObject.activeSelf != on) resultTitleRoot.gameObject.SetActive(on);
+        bool showTitle = on || idleTitle.Length > 0;   // 11-23: 결과 창이 아니어도 타이틀은 남긴다
+        if (resultTitleRoot.gameObject.activeSelf != showTitle) resultTitleRoot.gameObject.SetActive(showTitle);
         if (evalRoot.gameObject.activeSelf != eval) evalRoot.gameObject.SetActive(eval);
         for (int s = 0; s < 12; s++)
             if (values[s].gameObject.activeSelf == eval) values[s].gameObject.SetActive(!eval);
@@ -756,12 +773,15 @@ public class RomLineView
             menuItems[i].color = i != cursor ? theme.dim : ask && ThemeIndex == 0 ? NearTabCurrentText : theme.menuCur;
             float mo = i == cursor && theme.accentPlateNoOutline ? 0f : theme.outlineWidth;
             if (!Mathf.Approximately(menuItems[i].outlineWidth, mo)) menuItems[i].outlineWidth = mo;
-            TMP_FontAsset face = i == cursor ? fontB : fontM;   // 규격: 항목 16 M · 고른 항목 16 B
-            if (face != null && menuItems[i].font != face) menuItems[i].font = face;
+            // ★11-23 사용자 버그 «설정 갔다 나오면 메뉴 목록 글자가 반으로 갈라져 위아래가 뒤집힌 것처럼»:
+            //   고른 항목만 굵은 글꼴(KoPub B)로 갈아 끼우던 것 + 외곽선 값을 바꿀 때 생기는 머티리얼 인스턴스(화면 색 미리 보기)가
+            //   서로 다른 글꼴 아틀라스를 가리키면 글자가 다른 그림을 읽는다(추정 · 기기 미검증) → 글꼴은 바꾸지 않고 굵기 스타일만.
+            FontStyles fs = i == cursor ? FontStyles.Bold : FontStyles.Normal;
+            if (menuItems[i].fontStyle != fs) menuItems[i].fontStyle = fs;
         }
         if (menuLeftW < 0f) FitMenuColumns(labels);
-        desc = ApplyRich(desc);   // 11-23 프리셋 색(다크면 그대로)
-        hint = ApplyRich(hint);
+        desc = NoBreakUnits(ApplyRich(desc));   // 11-23 프리셋 색(다크면 그대로) · 조작 묶음은 안 끊는다
+        hint = NoBreakUnits(ApplyRich(hint));
         if (menuDesc.text != desc) menuDesc.text = desc;
         if (menuHint.text != hint) menuHint.text = hint;
 
@@ -1010,6 +1030,15 @@ public class RomLineView
     /// width = 화면 폭(m) · rise = 화면 아랫변이 눈높이보다 높은 만큼(m). 탭 창은 화면 아래에 붙어 있다.
     /// ★10-13 사용자 지시: 헤드셋이 아니라 <b>정해 둔 자리</b>에 한 번만 세운다 — 눈의 자리와 방향은 세션이 추적 원점에서 정해 준다.
     /// </summary>
+    /// <summary>★11-23 사용자 지시: 원점 초기화 때 판 <b>높이만</b> 지금 눈높이에 맞춘다(자리 · 방향은 그대로).</summary>
+    public void SetPanelEyeHeight(float eyeY, float rise)
+    {
+        if (!PanelPlaced) return;
+        float k = panel.localScale.x;
+        Vector3 p = panel.position;
+        panel.position = new Vector3(p.x, eyeY + rise + PanelH * 0.5f * k, p.z);
+    }
+
     public void PlacePanel(Vector3 eyePos, Vector3 toward, float distance, float width, float rise)
     {
         Vector3 fwd = Vector3.ProjectOnPlane(toward, Vector3.up).normalized;
@@ -1121,6 +1150,20 @@ public class RomLineView
         Debug.Log($"[선실측] 화면 색 — {ThemeName[index]}(컨트롤러UI · 바탕 알파 {theme.back.a:F2})");
     }
 
+    /// <summary>
+    /// ★11-23 사용자 지시 «안내 줄바꿈 간결하게 — 이상하게 끊기면 지저분»: « · »로 나뉜 조작 묶음(«◀▶ : 탭 이동»)마다 &lt;nobr&gt;로 묶어
+    /// 묶음 사이에서만 줄이 바뀌게 한다. « · »가 없는 줄은 그대로(긴 문장은 보통처럼 바뀐다). 글이 바뀔 때만 불린다.
+    /// </summary>
+    private static string NoBreakUnits(string s)
+    {
+        if (string.IsNullOrEmpty(s) || s.IndexOf(" · ", System.StringComparison.Ordinal) < 0) return s;
+        var lines = s.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+            if (lines[i].IndexOf(" · ", System.StringComparison.Ordinal) >= 0)
+                lines[i] = "<nobr>" + lines[i].Replace(" · ", "</nobr> · <nobr>") + "</nobr>";
+        return string.Join("\n", lines);
+    }
+
     /// <summary>다크 기준 리치 텍스트 색을 지금 프리셋 색으로 바꿔 끼운다(다크면 그대로 — 할당 없음).</summary>
     private string ApplyRich(string s)
     {
@@ -1142,7 +1185,7 @@ public class RomLineView
     {
         rawGuideLine = line;
         rawGuideNote = noteText;
-        string ln = ApplyRich(line), nt = ApplyRich(noteText);   // 11-23: 컨트롤러UI만 프리셋 색 — 벽면 띠(wide*)는 원래 색
+        string ln = NoBreakUnits(ApplyRich(line)), nt = NoBreakUnits(ApplyRich(noteText));   // 11-23: 컨트롤러UI만 프리셋 색 · 조작 묶음은 안 끊는다
         guideLine.text = ln;
         guideNote.text = nt;
         float w = GuideW - 0.02f;

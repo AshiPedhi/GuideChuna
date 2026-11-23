@@ -86,7 +86,7 @@ public class RomLineOverview
         startBack = Q(root, "측정 시작", 0.235f, -0.166f, 0.115f, 0.024f, CBox, 11);
         startText = T(root, "트리거 : 측정 시작", 0.11f, CTx3, 0.235f, -0.166f, 0.115f, TextAlignmentOptions.Center, view.FontBold);
         exitBack = Q(root, "나가기", 0.34f, -0.166f, 0.07f, 0.024f, CBox, 11);
-        exitText = T(root, "▼ 나가기", 0.11f, CTx2, 0.34f, -0.166f, 0.07f, TextAlignmentOptions.Center, view.FontMedium);
+        exitText = T(root, "▼ : 나가기", 0.11f, CTx2, 0.34f, -0.166f, 0.07f, TextAlignmentOptions.Center, view.FontMedium);
         hintText = T(root, "", 0.105f, CTx3, -0.375f + 0.1f, -0.137f, 0.2f, TextAlignmentOptions.Left, view.FontMedium);
 
         // 알림(2초) · 나가기 확인
@@ -97,16 +97,17 @@ public class RomLineOverview
         Q(askRoot, "테두리", 0f, 0f, 0.204f, 0.084f, new Color(1f, 0.55f, 0.55f, 1f), 16);
         Q(askRoot, "바탕", 0f, 0f, 0.2f, 0.08f, CExitBox, 17);
         T(askRoot, "나가기", 0.22f, CTx, 0f, 0.013f, 0.2f, TextAlignmentOptions.Center, view.FontBold, 18);
-        T(askRoot, "트리거 : 나가기 · B : 취소", 0.12f, CTx, 0f, -0.018f, 0.2f, TextAlignmentOptions.Center, view.FontMedium, 18);
+        T(askRoot, "트리거 : 확인 · A : 취소", 0.12f, CTx, 0f, -0.018f, 0.2f, TextAlignmentOptions.Center, view.FontMedium, 18);
 
         root.gameObject.SetActive(false);
     }
 
     private void BuildControls(Transform pg)
     {
-        string[] keys = { "트리거", "B", "A 길게 1초", "스틱 ◀▶", null, "스틱 ◀▶", "트리거", "스틱 ▲▼" };
-        string[] desc = { "점 찍기", "직선 취소  <size=75%><color=#6E7580>저장한 탭은 지워지지 않음</color></size>", "이 탭 초기화", "저장하고 다음 탭", null,
-                          "페이지 넘기기", "자세 체크 · 측정 시작", "나가기 고르기" };
+        // ★11-23 사용자 지시: A · B 맞바꿈 · 조작만 짧게 · 통상 용어
+        string[] keys = { "트리거", "A", "B 길게 1초", "스틱 ◀▶", "스틱 ▲▼", null, "스틱 ◀▶", "트리거", "스틱 ▼" };
+        string[] desc = { "점 찍기", "되돌리기", "초기화", "탭 이동", "선택", null,
+                          "페이지 이동", "체크 · 측정 시작", "나가기" };
         float y = 0.108f;
         for (int i = 0; i < keys.Length; i++)
         {
@@ -117,11 +118,11 @@ public class RomLineOverview
                 y -= 0.024f;
                 continue;
             }
-            bool overview = i > 4;
+            bool overview = i > 5;
             Q(pg, "키 " + i, -0.333f, y, 0.082f, 0.022f, overview ? CNavy : CBox3, 11);
             T(pg, keys[i], 0.11f, overview ? CBlue : CTx, -0.333f, y, 0.082f, TextAlignmentOptions.Center, view.FontBold);
             T(pg, desc[i], 0.13f, CTx, -0.283f + 0.13f, y, 0.26f, TextAlignmentOptions.Left, view.FontMedium);
-            y -= 0.031f;
+            y -= 0.027f;   // 11-23: 줄이 하나 늘어(8줄) 간격을 좁혔다
         }
         Q(pg, "그림 바탕", 0.1875f, -0.0075f, 0.375f, 0.255f, CBox, 11);
         Img(pg, "RomLine/Overview/controller", 0.1875f, -0.0075f, 0.36f, 0.255f);
@@ -208,7 +209,7 @@ public class RomLineOverview
             bool cur = p == page, ok = p >= 2 && check[p - 2];
             sb.Append(cur ? "<color=#F2F3F5>●</color>" : ok ? "<color=#73E68C>●</color>" : "○").Append(' ');
         }
-        sb.Append("  스틱 ◀▶ 페이지");
+        sb.Append("  ◀▶ : 페이지 이동");
         footMid.text = sb.ToString();
 
         bool last = page == Pages - 1;
@@ -230,7 +231,7 @@ public class RomLineOverview
             pBoxFill[k].GetComponent<Renderer>().material.color = c ? CGreenBox : CBox;
             pSquare[k].GetComponent<Renderer>().material.color = c ? CGreen : CBox;
             pCheckMain[k].text = c ? "체크했습니다" : "트리거 : 체크";
-            pCheckSub[k].text = c ? (last ? "트리거 : 측정 시작 · B = 해제" : "트리거 = 해제") : "환자에게 안내한 뒤 체크";
+            pCheckSub[k].text = c ? (last ? "트리거 : 측정 시작 · A : 해제" : "트리거 : 해제") : "환자에게 안내한 뒤 체크";
             pChip[k].text = c ? ChipAfter[k] : ChipBefore[k];
             float cw = pChip[k].GetPreferredValues(pChip[k].text).x + 0.016f;
             float cx = 0.1975f - 0.355f * 0.5f + 0.008f + cw * 0.5f;
@@ -238,7 +239,7 @@ public class RomLineOverview
             SetCenterX(pChip[k].transform, cx, -1f);
             pChipBack[k].GetComponent<Renderer>().material.color = c ? CGreenBox : CRedBox;
             pChip[k].color = c ? CGreen : new Color(1f, 0.55f, 0.55f, 1f);
-            hintText.text = last ? "" : c ? "<color=#73E68C>▶ 다음 쪽으로 갈 수 있습니다</color>" : "▶ 체크 후 다음 쪽";
+            hintText.text = last ? "" : c ? "<color=#73E68C>▶ : 다음 페이지</color>" : "트리거 : 체크";
             LoadFrames(k);
         }
         else hintText.text = "";

@@ -84,8 +84,8 @@ public class RomLineFreeView
         axForward = Axis("앞뒤 축", FloorColor, 2);
         axRight = Axis("좌우 축", FloorColor, 2);
         axArrow = Axis("정면 화살표", FloorColor, 3);
-        facingLabel = RomLineView.Outlined(v.MakeText(axesRoot, FacingText, 0.20f, TextAlignmentOptions.Center, 5));
-        facingLabel.rectTransform.sizeDelta = new Vector2(0.40f, 0.05f);
+        facingLabel = RomLineView.Outlined(v.MakeText(axesRoot, FacingText, 0.32f, TextAlignmentOptions.Center, 5));   // ★11-23 사용자 «글씨 좀 키워» 0.20 → 0.32(1.6배)
+        facingLabel.rectTransform.sizeDelta = new Vector2(0.64f, 0.08f);
         axesRoot.gameObject.SetActive(false);
         world.gameObject.SetActive(false);
     }
