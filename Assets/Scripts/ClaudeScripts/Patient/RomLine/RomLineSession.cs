@@ -97,7 +97,7 @@ public class RomLineSession : MonoBehaviour
     // ★10-14 사용자 지시: 탭 = 홈 · 굴곡 · 신전 · 측굴 · 회전 · 자유 측정(지금 고른 방식의 이름 — FreeTopName). «리셋» 탭은 없앴다(홈에서 A).
     //   ★11-23 사용자 지시: 측정 탭을 세 묶음(굴곡·신전 · 측굴 · 회전)에서 <b>동작 여섯</b>으로 나눴다 — 탭 하나 = 동작 하나(CurTab = 동작 번호 0~5).
     //   탭 번호(top): 0 홈 · 1~6 순서 측정(CurTab + 1) · 7 자유 측정(FreeTop).
-    private static readonly string[] TopTabName = { "홈", "굴곡", "신전", "우측굴", "좌측굴", "우회전", "좌회전" };
+    private static readonly string[] TopTabName = { "메뉴", "굴곡", "신전", "우측굴", "좌측굴", "우회전", "좌회전" };
     private static readonly string[] GuidedTabName = MotionName;   // CurTab(0~5)으로 찾는다
     // 공간 각도기는 종전대로 <b>면</b> 단위다(한 면의 두 동작을 한 각도기에 그린다) — 면 번호 = 동작 / 2.
     private static readonly string[] PlaneTabName = { "굴곡·신전", "측굴", "회전" };
@@ -772,7 +772,7 @@ public class RomLineSession : MonoBehaviour
         }
         if (aTap)
         {
-            if (!home) Deny("이 탭을 초기화하려면 A 길게(1초) · 전체는 홈 메뉴 «측정값 초기화»");
+            if (!home) Deny("이 탭을 초기화하려면 A 길게(1초) · 전체는 메뉴 «측정값 초기화»");
             return;
         }
 
@@ -1007,7 +1007,7 @@ public class RomLineSession : MonoBehaviour
     // ── 동작 ────────────────────────────────────────────────────────
     private void Mark(Vector3 pos, float shake)
     {
-        if (home) { Deny("홈 — 스틱 좌우 : 잴 탭 고르기 · 스틱 위아래 : 메뉴"); return; }
+        if (home) { Deny("메뉴 — 스틱 좌우 : 잴 탭 고르기 · 스틱 위아래 : 메뉴 고르기"); return; }
         if (freeMode) { FreeMark(pos, shake); return; }
         // ★10-13 사용자 지시: 확인은 트리거다 — 안내에 뜬 각을 보고 한 번 더 당기면 그때 결과표에 기록된다.
         // ★11-23 사용자 지시: 확인 트리거를 없앴다 — 스틱으로 다른 탭으로 넘어가면 저장된다(GoTab). 여기서 트리거는 안내만.
@@ -1015,7 +1015,7 @@ public class RomLineSession : MonoBehaviour
         leaveArmed = false;   // 11-23: 다시 재는 중 «한 번 더 넘기면 되돌림» 안내는 점을 찍으면 풀린다
         if (TabComplete(CurTab))
         {
-            Deny(Done ? "측정이 끝났다 — 다시 재려면 홈 메뉴 «측정값 초기화» · 그 탭만이면 A 길게 : 이 탭 초기화"
+            Deny(Done ? "측정이 끝났다 — 다시 재려면 메뉴 «측정값 초기화» · 그 탭만이면 A 길게 : 이 탭 초기화"
                       : $"{GuidedTabName[CurTab]} 탭은 다 쟀다 — 스틱으로 다른 탭을 고르거나 A 길게로 이 탭을 초기화한다");
             return;
         }
@@ -1245,7 +1245,7 @@ public class RomLineSession : MonoBehaviour
     /// </summary>
     private void Undo()
     {
-        if (home) { Deny("홈에서는 지울 것이 없다"); return; }
+        if (home) { Deny("메뉴에서는 지울 것이 없다"); return; }
         if (freeMode) { FreeUndo(); return; }
         if (index > 0)
         {
@@ -2114,7 +2114,7 @@ public class RomLineSession : MonoBehaviour
             case "top0": case "top1": case "top2": case "top3": case "top4": case "top5": case "top6": case "top7": GoTab(command[3] - '0', "모니터"); break;   // 11-23: 0 홈 · 1~6 순서 측정(동작) · 7 자유 측정
             case "undo": Undo(); break;
             case "confirm": if (!freeMode && !home && confirmWait) Confirm("모니터"); else Deny("확인할 것이 없다 — 동작 하나의 세 직선을 다 찍은 뒤에 누른다"); break;
-            case "clear": if (home) Deny("홈에서는 지울 탭이 없다"); else if (freeMode) FreeClear(); else ResetTab(CurTab, "모니터"); break;
+            case "clear": if (home) Deny("메뉴에서는 지울 탭이 없다"); else if (freeMode) FreeClear(); else ResetTab(CurTab, "모니터"); break;
             case "resetAll": ResetAll("모니터"); break;
             case "rebase": Deny("기준 바꾸기는 없앴다 — 3점 측정은 처음 찍은 묶음이 기준이다"); break;
             case "axes":   // 모니터의 버튼은 한 번에 잡는다(화면에서 따로 되묻는다)
@@ -2671,14 +2671,14 @@ public class RomLineSession : MonoBehaviour
         if (settingsCur == 0)
         {
             guide = "설정 나가기";
-            note = MenuKey + "트리거 : 홈 메뉴로 · ▶ 설정" + MenuKeyEnd;
-            band = "설정 — 트리거 : 홈 메뉴로";
+            note = MenuKey + "트리거 : 메뉴로 · ▶ 설정" + MenuKeyEnd;
+            band = "설정 — 트리거 : 메뉴로";
         }
         else if (settingsCur == SetCalib)
         {
             guide = "끝점 보정\n" + SubInfo + "컨트롤러 끝점을 다시 맞춘다</size>";
-            note = MenuKey + "트리거 : 시작 · ◀▶ 설정 탭 · B : 홈 메뉴" + MenuKeyEnd;
-            band = "설정 · 끝점 보정 — 트리거 : 시작 · ◀▶ : 설정 탭 · B : 홈 메뉴";
+            note = MenuKey + "트리거 : 시작 · ◀▶ 설정 탭 · B : 메뉴" + MenuKeyEnd;
+            band = "설정 · 끝점 보정 — 트리거 : 시작 · ◀▶ : 설정 탭 · B : 메뉴";
         }
         else
         {
@@ -2693,8 +2693,8 @@ public class RomLineSession : MonoBehaviour
             }
             sb.Append("</size>");
             guide = sb.ToString();
-            note = MenuKey + "▲▼ 고르기 · 트리거 : 정하기 · B : 홈 메뉴" + MenuKeyEnd;
-            band = "설정 · 화면 색 — " + RomLineView.ThemeName[colorPickIdx] + " 미리 보기 · ▲▼ : 고르기 · 트리거 : 정하기 · B : 홈 메뉴";
+            note = MenuKey + "▲▼ 고르기 · 트리거 : 정하기 · B : 메뉴" + MenuKeyEnd;
+            band = "설정 · 화면 색 — " + RomLineView.ThemeName[colorPickIdx] + " 미리 보기 · ▲▼ : 고르기 · 트리거 : 정하기 · B : 메뉴";
         }
     }
 
@@ -3278,7 +3278,7 @@ public class RomLineSession : MonoBehaviour
         {
             // ★11-23: 설정 모드 — 탭 줄 = ≡ · 설정 항목(SetTabCount가 칸 수를 맞춰 두었다)
             for (int t = 0; t < RomLineView.PopupTabs; t++)
-                view.SetTab(t, t == 0 ? "홈" : t - 1 < SettingsName.Length ? SettingsName[t - 1] : "", t == settingsCur, false);
+                view.SetTab(t, t == 0 ? "메뉴" : t - 1 < SettingsName.Length ? SettingsName[t - 1] : "", t == settingsCur, false);
             view.FitTabFonts();
             return;
         }
