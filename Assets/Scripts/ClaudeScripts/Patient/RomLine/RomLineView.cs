@@ -750,11 +750,16 @@ public class RomLineView
         {
             string s = i < labels.Length ? labels[i] : "";
             if (menuItems[i].text != s) menuItems[i].text = s;
-            menuItems[i].color = i != cursor ? DimColor : ask ? NearTabCurrentText : TipColor;   // 고른 항목 노랑 · 확인 안내 중엔 흰색
+            // 11-23 프리셋: 고른 항목 = theme.menuCur(다크 노랑 · 라이트 흰 · 고대비 검정 — 커서 칸 위) · 확인 안내 중 = 다크는 흰색(종전) · 나머지는 같은 색
+            menuItems[i].color = i != cursor ? theme.dim : ask && ThemeIndex == 0 ? NearTabCurrentText : theme.menuCur;
+            float mo = i == cursor && theme.accentPlateNoOutline ? 0f : theme.outlineWidth;
+            if (!Mathf.Approximately(menuItems[i].outlineWidth, mo)) menuItems[i].outlineWidth = mo;
             TMP_FontAsset face = i == cursor ? fontB : fontM;   // 규격: 항목 16 M · 고른 항목 16 B
             if (face != null && menuItems[i].font != face) menuItems[i].font = face;
         }
         if (menuLeftW < 0f) FitMenuColumns(labels);
+        desc = ApplyRich(desc);   // 11-23 프리셋 색(다크면 그대로)
+        hint = ApplyRich(hint);
         if (menuDesc.text != desc) menuDesc.text = desc;
         if (menuHint.text != hint) menuHint.text = hint;
 
@@ -850,12 +855,13 @@ public class RomLineView
         // 안내 위 탭 — 메인 화면 탭 줄과 같은 색 규칙에 알파만 낮춘다(NearTabAlpha). 칸이 좁아 « · » 둘레의 띄어쓰기를 붙인다(글이 바뀔 때만 불린다).
         nearTabTexts[i].text = i == 0 ? "" : label.Replace(" · ", "·");
         // ★11-17 시안 V0.3: 컨트롤러UI 탭 글자 = 지금 탭 흰색 · 나머지 #A9B0BA(실습 씬 UI 규격 CTx · CTx2). 못 가는 탭은 종전처럼 더 흐리게. 벽면 탭 줄은 종전(노란 글자) 그대로.
-        Color nearText = dim ? GaugeDim : current ? NearTabCurrentText : NearTabOtherText;
+        // 11-23: 색은 컨트롤러UI 프리셋(theme) — 다크 = 종전 값 그대로(NearTabCurrentText · NearTabOtherText · TabOn/Off 알파 NearTabAlpha)
+        Color nearText = dim ? GaugeDim : current ? theme.tabCurText : theme.tabOtherText;
         nearTabTexts[i].color = nearText;
+        float ow = current && theme.accentPlateNoOutline ? 0f : 0.2f;
+        if (!Mathf.Approximately(nearTabTexts[i].outlineWidth, ow)) nearTabTexts[i].outlineWidth = ow;
         if (i == 0) { PaintIcon(popupIconBars, wallText); PaintIcon(nearIconBars, nearText); }
-        Color plate = current ? TabOn : TabOff;
-        plate.a = NearTabAlpha;
-        nearTabPlates[i].material.color = plate;
+        nearTabPlates[i].material.color = current ? theme.tabOn : theme.tabOff;
     }
 
     /// <summary>
@@ -952,17 +958,110 @@ public class RomLineView
         tipLabel.text = tipText;
     }
 
+    // ── 컨트롤러UI 색 프리셋(11-23 사용자 지시 · 시안 D:/CoCoChuna_XR-ROM_컨트롤러UI_색프리셋_시안_V0.3_20261123) ──────────
+    //   다크(종전 그대로) · 라이트 · 고대비. ★컨트롤러UI(안내 상자 · 탭 줄 · 홈 메뉴)만 — 벽면UI · 공간의 점 · 선 · 각도기 색은 그대로다(측정 의미 색).
+    //   안내 글의 리치 텍스트 색(<color=#…>)은 세션이 다크 기준 값으로 넣어 온다 → ApplyRich가 프리셋 값으로 바꿔 끼운다(글이 바뀔 때만 · 매 프레임 아님).
+    //   고른 값은 세션이 기기(PlayerPrefs)에 저장한다.
+    public static readonly string[] ThemeName = { "다크", "라이트", "고대비" };
+    private sealed class UiTheme
+    {
+        public Color back, border, text, text2, note, dim, menuCur, tabOn, tabOff, tabCurText, tabOtherText;
+        public Color32 outline;
+        public float outlineWidth;
+        public bool accentPlateNoOutline;   // 강조 칸(지금 탭 · 메뉴 커서) 위 글자는 외곽선을 뺀다(라이트 · 고대비 — 겹치면 글자가 뭉개진다)
+        public string accent, done, active, pressure, warn, white;   // 리치 텍스트 바꿔 끼울 값(# 포함)
+    }
+    private static readonly UiTheme[] Themes =
+    {
+        new UiTheme   // 다크 = 11-18 시안 C 그대로
+        {
+            back = new Color(12f / 255f, 16f / 255f, 22f / 255f, 0.35f), border = new Color(1f, 1f, 1f, 0.35f),
+            text = Color.white, text2 = new Color(0.663f, 0.690f, 0.729f, 1f), note = new Color(0.80f, 0.86f, 0.93f, 1f), dim = new Color(0.72f, 0.76f, 0.82f, 1f),
+            menuCur = new Color(1f, 0.95f, 0.2f, 1f), tabOn = new Color(0.30f, 0.52f, 0.85f, 0.55f), tabOff = new Color(0.16f, 0.20f, 0.26f, 0.55f),
+            tabCurText = new Color(0.949f, 0.953f, 0.961f, 1f), tabOtherText = new Color(0.663f, 0.690f, 0.729f, 1f),
+            outline = new Color32(0, 0, 0, 255), outlineWidth = 0.22f, accentPlateNoOutline = false,
+            accent = "#FFF233", done = "#73E68C", active = "#FF6B05", pressure = "#F2994D", warn = "#FF8C8C", white = "#F2F3F5",
+        },
+        new UiTheme   // 라이트 — 바탕 60% · 진한 글자 + 흰 외곽선 · 강조 파랑 · 뜻 색은 흰 바탕에서 읽히게 진하게(시안 대비 계산 4.3~4.9)
+        {
+            back = new Color(0.961f, 0.965f, 0.973f, 0.60f), border = new Color(0.122f, 0.125f, 0.137f, 0.18f),
+            text = new Color(0.122f, 0.125f, 0.137f, 1f), text2 = new Color(0.290f, 0.314f, 0.353f, 1f), note = new Color(0.122f, 0.125f, 0.137f, 1f), dim = new Color(0.290f, 0.314f, 0.353f, 1f),
+            menuCur = Color.white, tabOn = new Color(0.122f, 0.435f, 0.922f, 0.85f), tabOff = new Color(1f, 1f, 1f, 0.30f),
+            tabCurText = Color.white, tabOtherText = new Color(0.290f, 0.314f, 0.353f, 1f),
+            outline = new Color32(255, 255, 255, 255), outlineWidth = 0.22f, accentPlateNoOutline = true,
+            accent = "#1F6FEB", done = "#1E9E4A", active = "#C2410C", pressure = "#A16207", warn = "#C62828", white = "#1F2023",
+        },
+        new UiTheme   // 고대비 — 바탕 검정 65% · 흰 테두리 · 흰 글자 + 검정 외곽선 · 지금 탭 노랑 칸 + 검정 글자
+        {
+            back = new Color(0f, 0f, 0f, 0.65f), border = Color.white,
+            text = Color.white, text2 = new Color(0.878f, 0.878f, 0.878f, 1f), note = new Color(0.878f, 0.878f, 0.878f, 1f), dim = new Color(0.74f, 0.74f, 0.74f, 1f),
+            menuCur = Color.black, tabOn = new Color(1f, 0.831f, 0f, 0.85f), tabOff = new Color(0.133f, 0.133f, 0.133f, 0.45f),
+            tabCurText = Color.black, tabOtherText = Color.white,
+            outline = new Color32(0, 0, 0, 255), outlineWidth = 0.22f, accentPlateNoOutline = true,
+            accent = "#FFD400", done = "#5CFF8A", active = "#FF6B05", pressure = "#F2994D", warn = "#FF8C8C", white = "#FFFFFF",
+        },
+    };
+    private UiTheme theme = Themes[0];
+    public int ThemeIndex { get; private set; }
+    private string rawGuideLine = "", rawGuideNote = "";
+
+    /// <summary>컨트롤러UI 색 프리셋을 바꾼다(0 다크 · 1 라이트 · 2 고대비). 고르는 동안 미리 보기에도 쓴다 — 바뀐 것만 다시 칠한다.</summary>
+    public void SetTheme(int index)
+    {
+        index = Mathf.Clamp(index, 0, Themes.Length - 1);
+        ThemeIndex = index;
+        theme = Themes[index];
+        if (guideBack == null) return;
+        guideBack.GetComponent<Renderer>().material.color = theme.back;
+        Transform[] outer = { borderTop, borderBottom, borderLeft, borderRight };
+        for (int i = 0; i < outer.Length; i++) outer[i].GetComponent<Renderer>().material.color = theme.border;
+        for (int i = 0; i < 4; i++)
+        {
+            listBox[i].GetComponent<Renderer>().material.color = theme.border;
+            descBox[i].GetComponent<Renderer>().material.color = theme.border;
+        }
+        menuHi.GetComponent<Renderer>().material.color = theme.tabOn;
+        TextMeshPro[] outlined = { guideLine, guideNote, menuDesc, menuHint };
+        for (int i = 0; i < outlined.Length; i++) { outlined[i].outlineColor = theme.outline; outlined[i].outlineWidth = theme.outlineWidth; }
+        for (int i = 0; i < MenuRows; i++) { menuItems[i].outlineColor = theme.outline; menuItems[i].outlineWidth = theme.outlineWidth; }
+        for (int i = 0; i < PopupTabs; i++) nearTabTexts[i].outlineColor = theme.outline;
+        guideLine.color = theme.text;
+        guideNote.color = theme.note;
+        menuDesc.color = theme.note;
+        menuHint.color = theme.note;
+        // 글은 다크 기준 색으로 들어와 있다 — 새 프리셋 색으로 다시 끼운다
+        guideLine.text = ApplyRich(rawGuideLine);
+        guideNote.text = ApplyRich(rawGuideNote);
+        Debug.Log($"[선실측] 화면 색 — {ThemeName[index]}(컨트롤러UI · 바탕 알파 {theme.back.a:F2})");
+    }
+
+    /// <summary>다크 기준 리치 텍스트 색을 지금 프리셋 색으로 바꿔 끼운다(다크면 그대로 — 할당 없음).</summary>
+    private string ApplyRich(string s)
+    {
+        if (ThemeIndex == 0 || string.IsNullOrEmpty(s) || s.IndexOf("<color=#", System.StringComparison.Ordinal) < 0) return s;
+        return s.Replace("<color=#FFF233>", "<color=" + theme.accent + ">")
+                .Replace("<color=#73E68C>", "<color=" + theme.done + ">")
+                .Replace("<color=#FF6B05>", "<color=" + theme.active + ">")
+                .Replace("<color=#F2994D>", "<color=" + theme.pressure + ">")
+                .Replace("<color=#FF8C8C>", "<color=" + theme.warn + ">")
+                .Replace("<color=#F2F3F5>", "<color=" + theme.white + ">")
+                .Replace("<color=#5AA2FF>", "<color=" + (ThemeIndex == 1 ? "#1F6FEB" : "#5AA2FF") + ">");
+    }
+
     /// <summary>
     /// 안내의 두 줄 — 지금 할 일 한 문장(색은 리치 텍스트로 넣어 온다) · 알림(없으면 빈 줄). 두 모드가 같이 쓴다.
     /// 메인 화면 아래의 안내 띠에도 같은 글을 넣는다 — 띠는 넓으니 줄바꿈을 띄어쓰기로 펼친다(상태가 바뀔 때만 불린다).
     /// </summary>
     public void SetGuide(string line, string noteText)
     {
-        guideLine.text = line;
-        guideNote.text = noteText;
+        rawGuideLine = line;
+        rawGuideNote = noteText;
+        string ln = ApplyRich(line), nt = ApplyRich(noteText);   // 11-23: 컨트롤러UI만 프리셋 색 — 벽면 띠(wide*)는 원래 색
+        guideLine.text = ln;
+        guideNote.text = nt;
         float w = GuideW - 0.02f;
-        LayoutGuide(line.Length > 0 ? guideLine.GetPreferredValues(line, w, 0f).y : 0f,
-                    noteText.Length > 0 ? guideNote.GetPreferredValues(noteText, w, 0f).y : 0f);
+        LayoutGuide(ln.Length > 0 ? guideLine.GetPreferredValues(ln, w, 0f).y : 0f,
+                    nt.Length > 0 ? guideNote.GetPreferredValues(nt, w, 0f).y : 0f);
         wideLine.text = line.Replace("\n", "   ·   ");   // ★10-14 사용자 지시: 벽면UI의 안내 띠는 긴 바 그대로 — 컨트롤러UI의 여러 줄을 « · »로 이어 한 줄에 담는다
         wideNote.text = noteText;
     }
