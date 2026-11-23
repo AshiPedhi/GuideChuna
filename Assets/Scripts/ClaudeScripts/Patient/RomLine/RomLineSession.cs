@@ -1644,7 +1644,7 @@ public class RomLineSession : MonoBehaviour
         if (ovExitAsk) { guide = "<color=#FF8C8C>나가기</color>"; note = "트리거 : 나가기 · B : 취소"; mGuide = guide; }
         else
         {
-            guide = "\u00A0";   // 자리만(덮개가 덮는다)
+            guide = " ";   // 자리만(덮개가 덮는다)
             note = ovExitCursor ? "<color=#FFF233>▶ 나가기 · 트리거</color>" : "▼ 나가기";
             mGuide = "잠금";
         }
