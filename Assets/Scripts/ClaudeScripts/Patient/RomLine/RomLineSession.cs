@@ -220,9 +220,10 @@ public class RomLineSession : MonoBehaviour
     // ★11-17 시안 V0.4(사용자 결정 «추천대로»): 항목 넷 · 홈에 올 때마다 ROM 기본 선택(커서 없는 상태 없음) · 트리거 길게를 없애고
     //   초기화 · 설정(끝점 보정) · 나가기는 설명 상자 안 확인 안내(트리거 : 실행 · B : 취소)를 한 번 거친다. ROM은 바로 측정 탭으로.
     private const int MenuRom = 0, MenuReset = 1, MenuSettings = 2, MenuExit = 3;
-    private static readonly string[] MenuLabel = { "ROM", "전체 초기화", "설정", "나가기" };   // 11-23: «측정값 초기화» → «전체 초기화»(통상 용어)
+    // ★11-24: 인스턴스 배열 — 숨김 관리자 설정을 열면 «화면 색» → «설정»으로 바뀐다(ToggleAdmin)
+    private readonly string[] MenuLabel = { "ROM", "전체 초기화", "화면 색", "나가기" };   // 11-23: «측정값 초기화» → «전체 초기화»(통상 용어)
     // 설정 안의 항목(탭) — 지금은 끝점 보정 하나. 둘 이상이 되면 확인 안내 중 스틱 좌우가 이 탭을 옮긴다(위 탭 줄은 안 옮긴다 · 시안 ⑦).
-    private static readonly string[] SettingsName = { "포인터 보정", "화면 색", "가림 거리", "각도기 크기" };   // 11-24: «각도기 크기»(공간 각도기 배율) 추가   // 11-23: «끝점 보정» → «포인터 보정»   // 11-23: «가림 거리»(폐색 상한) 추가   // 11-23: «화면 색»(컨트롤러UI 색 프리셋) 추가 — 설정 모드 탭 줄 순서(settingsCur − 1)
+    private static readonly string[] SettingsName = { "포인터 보정", "화면 색", "가림 거리", "각도기 크기", "축 다시 잡기" };   // 11-24: «축 다시 잡기»(종전 스틱 누름) 추가 — 순서는 id(settingsCur − 1) · 탭 줄 순서는 SettingsOrder   // 11-24: «각도기 크기»(공간 각도기 배율) 추가   // 11-23: «끝점 보정» → «포인터 보정»   // 11-23: «가림 거리»(폐색 상한) 추가   // 11-23: «화면 색»(컨트롤러UI 색 프리셋) 추가 — 설정 모드 탭 줄 순서(settingsCur − 1)
     private int menuCursor = MenuRom;
     private bool menuAsk;                 // 설명 상자에 확인 안내가 떠 있다(초기화 · 설정 · 나가기)
     private bool confirmWait;             // 동작 하나(세 직선)를 다 찍었다 — A/X(확인)를 기다린다
@@ -733,6 +734,20 @@ public class RomLineSession : MonoBehaviour
             }
             else if (!resetHoldFired && Time.unscaledTime - resetHoldStart >= ResetHoldSeconds) resetHoldFired = aLong = true;
         }
+        // ★11-24 숨김 관리자 설정 — 메뉴(홈)에서 A + B 같이 3초. 같이 누르는 동안엔 A · B 하나씩의 짧게 · 길게를 버린다(뗄 때도).
+        if (OVRInput.Get(OVRInput.Button.One, active) && OVRInput.Get(OVRInput.Button.Two, active))
+        {
+            undoHoldFired = resetHoldFired = true;
+            undoTap = undoLong = aTap = aLong = false;
+            if (comboStart < 0f) comboStart = Time.unscaledTime;
+            else if (!comboFired && Time.unscaledTime - comboStart >= AdminHoldSeconds)
+            {
+                comboFired = true;
+                if (home && !overviewOn && !calibrating && !freeMode) ToggleAdmin();
+                else Debug.Log("[선실측] A + B 3초 — 메뉴가 아니라 받지 않음");
+            }
+        }
+        else { comboStart = -1f; comboFired = false; }
 
         if (!tipValid) return;           // 아래는 컨트롤러가 추적될 때만 듣는다
 
@@ -752,7 +767,7 @@ public class RomLineSession : MonoBehaviour
         if (OVRInput.GetDown(OVRInput.Button.PrimaryThumbstick, active))
         {
             if (calibrating) EndCalibration("스틱");
-            else SetAxesAsk(!axesAsk, "스틱 누름");
+            else if (axesAsk) SetAxesAsk(false, "스틱 누름");   // ★11-24: 스틱 누름으로 부르기는 없앴다 — 관리자 설정 › 축 다시 잡기(그만두기만 남김)
             stickReady = false;          // 누르면서 밀린 스틱이 그대로 «밀기»로 읽히지 않게 — 가운데로 돌아온 뒤에 듣는다
             return;
         }
@@ -919,7 +934,7 @@ public class RomLineSession : MonoBehaviour
             GoTab(tab + 1, "홈 메뉴 ROM");
             return true;
         }
-        if (menuCursor == MenuSettings) { EnterSettings("홈 메뉴 트리거"); settingsCur = SetCalib; return true; }   // 11-23: 보통은 커서만 와도 설정 모드다(이 줄은 예비)
+        if (menuCursor == MenuSettings) { EnterSettings("홈 메뉴 트리거"); settingsCur = SettingsOrder[0]; return true; }   // 11-23: 보통은 커서만 와도 설정 모드다(이 줄은 예비)
         menuAsk = true;
         OpenAsk("메뉴 " + MenuLabel[menuCursor]);
         Debug.Log($"[선실측] 홈 메뉴 — 확인 안내 → {MenuLabel[menuCursor]}");
@@ -2698,7 +2713,37 @@ public class RomLineSession : MonoBehaviour
     private bool settingsMode;
     private int settingsCur = 1;      // 0 = ≡(홈 메뉴로) · 1.. = SettingsName[settingsCur - 1]
     private int colorPickIdx;
-    private const int SetCalib = 1, SetColor = 2, SetOcc = 3, SetGauge = 4;
+    private const int SetCalib = 1, SetColor = 2, SetOcc = 3, SetGauge = 4, SetAxisGrab = 5;
+    // ── 숨김 관리자 설정(11-24 사용자 지시 «가림 거리 · 포인터 보정 · 각도기 크기는 히든 커맨드로 — 나만 쓴다») ──
+    //   메뉴(홈)에서 A + B를 같이 3초 → 열기/닫기. 앱을 다시 켜면 늘 닫힌 채(저장 안 함). 닫힌 동안 설정 = «화면 색» 하나(메뉴 이름도 «화면 색»).
+    //   ★숨겨도 기기에 저장된 값(가림 거리 · 각도기 크기 · 포인터 보정)은 그대로 적용된다 — 관리자 ≡ 탭에 지금 값과 «기본 아님»을 보인다.
+    //   축 다시 잡기(종전 스틱 누름 · 11-24 점검 F1 «누르면 잰 값을 전부 다시 계산»)도 이 안으로 옮겼다.
+    private bool adminOn;
+    private float comboStart = -1f;
+    private bool comboFired;
+    private const float AdminHoldSeconds = 3f;
+    private static readonly int[] SettingsUser = { SetColor };
+    private static readonly int[] SettingsAdmin = { SetColor, SetCalib, SetOcc, SetGauge, SetAxisGrab };
+    private int[] SettingsOrder => adminOn ? SettingsAdmin : SettingsUser;
+    /// <summary>설정 id → 탭 줄 자리(0 = ≡ 메뉴).</summary>
+    private int SettingsPos(int id)
+    {
+        if (id == 0) return 0;
+        int[] o = SettingsOrder;
+        for (int i = 0; i < o.Length; i++) if (o[i] == id) return i + 1;
+        return 0;
+    }
+
+    private void ToggleAdmin()
+    {
+        adminOn = !adminOn;
+        MenuLabel[MenuSettings] = adminOn ? "설정" : "화면 색";
+        Buzz(0.25f, 1f);
+        Play(adminOn ? sndDone : sndUndo);
+        Debug.Log($"[선실측] ★관리자 설정 {(adminOn ? "열림" : "닫힘")}(A + B {AdminHoldSeconds:F0}초) · 가림 거리 {OccChoices[occSaved]:F1}m · 각도기 {GaugeChoices[gaugeSaved]:0.##}배 · 포인터 {tipOffset * 1000f:F1}mm");
+        if (settingsMode) { ExitSettings("관리자 전환"); if (menuCursor == MenuSettings) EnterSettings("관리자 전환"); }
+        dirty = true;
+    }
     // ── 설정 › 각도기 크기(11-24 사용자 지시 «1.2 1.25 1.3 1.5배로 설정할 수 있게» · 1.0도 넣고 기본 1.2) ── 공간 각도기 반지름 = spaceGaugeRadius × 배율.
     //   메뉴(설정) 화면에선 공간 각도기가 숨어 있어 미리 보기는 안 보인다 — 정하고 측정으로 돌아가면 그 크기로 다시 그린다.
     private static readonly float[] GaugeChoices = { 1.0f, 1.2f, 1.25f, 1.3f, 1.5f };
@@ -2749,8 +2794,8 @@ public class RomLineSession : MonoBehaviour
         menuAsk = false;
         settingsCur = 0;   // 11-23: 커서가 «설정»에 온 순간 — 탭 줄만 바뀌고 지금 탭은 ≡(목록 그대로) · ◀▶로 설정 항목
         colorPickIdx = themeSaved;
-        view.SetTabCount(1 + SettingsName.Length);
-        Debug.Log($"[선실측] 설정 — 들어감({why}) · 탭 줄 = ≡ · {string.Join(" · ", SettingsName)}");
+        view.SetTabCount(1 + SettingsOrder.Length);
+        Debug.Log($"[선실측] 설정 — 들어감({why}) · 탭 줄 = ≡ · 항목 {SettingsOrder.Length}개{(adminOn ? "(관리자)" : "")}");
         Play(sndPress);
         dirty = true;
     }
@@ -2775,7 +2820,8 @@ public class RomLineSession : MonoBehaviour
         if (horizontal)
         {
             stickReady = false;
-            int next = Mathf.Clamp(settingsCur + (stick.x > 0f ? 1 : -1), 0, SettingsName.Length);
+            int pos = Mathf.Clamp(SettingsPos(settingsCur) + (stick.x > 0f ? 1 : -1), 0, SettingsOrder.Length);
+            int next = pos == 0 ? 0 : SettingsOrder[pos - 1];
             if (next == settingsCur) return;
             MoveSettingsTab(next);
             return;
@@ -2820,13 +2866,10 @@ public class RomLineSession : MonoBehaviour
             dirty = true;
             return;
         }
-        if (bPressed)
-        {
-            if (settingsCur != 0) { MoveSettingsTab(0); Play(sndUndo); }
-            return;
-        }
+        // ★11-24: A = 되돌리기 하나만 — 설정의 «A : 뒤로»는 없앴다(◀로 ≡까지 가면 정하지 않은 값은 원래대로)
         if (!triggerDown) return;
-        if (settingsCur == 0) { MoveSettingsTab(SetCalib); return; }
+        if (settingsCur == 0) { MoveSettingsTab(SettingsOrder[0]); return; }
+        if (settingsCur == SetAxisGrab) { Debug.Log("[선실측] 설정 — 축 다시 잡기 부름(관리자 · 트리거)"); SetAxesAsk(true, "관리자 설정"); return; }
         if (settingsCur == SetCalib) { Debug.Log("[선실측] 설정 — 끝점 보정 시작(트리거)"); Buzz(0.12f, 0.8f); BeginCalibration(); return; }
         if (settingsCur == SetOcc)
         {
@@ -2880,15 +2923,30 @@ public class RomLineSession : MonoBehaviour
         // ★11-23 사용자 지시: 조작만 «버튼 : 동작» · 통상 용어(선택 · 확인 · 뒤로 · 현재)
         if (settingsCur == 0)
         {
-            guide = "설정";
-            note = MenuKey + "◀▶ : 탭 이동 · ▲▼ : 선택" + MenuKeyEnd;
-            band = "설정 — ◀▶ : 탭 이동";
+            if (adminOn)
+            {
+                // 11-24 관리자 — 숨겨도 적용되는 저장값을 보인다(기본과 다르면 «기본 아님»)
+                guide = "<color=#FFB547>관리자 설정</color>\n" + SubInfo
+                      + "가림 " + OccChoices[occSaved].ToString("0.0", CultureInfo.InvariantCulture) + "m" + (occSaved != 2 ? "(기본 아님)" : "")
+                      + " · 각도기 " + GaugeChoices[gaugeSaved].ToString("0.0#", CultureInfo.InvariantCulture) + "배" + (gaugeSaved != GaugeDefault ? "(기본 아님)" : "")
+                      + "\n닫기 : 메뉴에서 A + B 3초</size>";
+            }
+            else guide = "화면 색";
+            note = MenuKey + "▶ : 들어가기 · ▲▼ : 메뉴 선택" + MenuKeyEnd;
+            band = (adminOn ? "관리자 설정" : "화면 색") + " — ▶ : 들어가기";
+        }
+        else if (settingsCur == SetAxisGrab)
+        {
+            // 11-24: 종전 스틱 누름 — 관리자 설정으로 옮겼다(점검 F1: 잡으면 잰 값을 새 축으로 다시 계산한다)
+            guide = "축 다시 잡기\n" + SubInfo + "헤드셋이 환자 쪽을 보게 두고 트리거 → 스틱을 밀면 잡힌다\n<color=#FF8C8C>잡으면 잰 값을 새 축으로 다시 계산한다</color></size>";
+            note = MenuKey + "트리거 : 부르기" + MenuKeyEnd;
+            band = "관리자 · 축 다시 잡기 — 트리거 : 부르기";
         }
         else if (settingsCur == SetCalib)
         {
             guide = "포인터 보정\n" + SubInfo + "포인터 끝을 한 점에 대고 여러 방향으로 돌려 주세요</size>";
-            note = MenuKey + "트리거 : 시작 · A : 뒤로" + MenuKeyEnd;
-            band = "설정 · 포인터 보정 — 트리거 : 시작 · A : 뒤로";
+            note = MenuKey + "트리거 : 시작" + MenuKeyEnd;
+            band = "설정 · 포인터 보정 — 트리거 : 시작";
         }
         else if (settingsCur == SetOcc)
         {
@@ -2904,8 +2962,8 @@ public class RomLineSession : MonoBehaviour
             }
             ob.Append("\n이 거리 안의 사람 · 손만 화면을 가립니다").Append(occOn ? "" : " · 이 기기는 폐색 꺼짐").Append("</size>");
             guide = ob.ToString();
-            note = MenuKey + "▲▼ : 선택 · 트리거 : 확인 · A : 뒤로" + MenuKeyEnd;
-            band = "설정 · 가림 거리 — ▲▼ : 선택 · 트리거 : 확인 · A : 뒤로";
+            note = MenuKey + "▲▼ : 선택 · 트리거 : 확인" + MenuKeyEnd;
+            band = "설정 · 가림 거리 — ▲▼ : 선택 · 트리거 : 확인";
         }
         else if (settingsCur == SetGauge)
         {
@@ -2921,8 +2979,8 @@ public class RomLineSession : MonoBehaviour
             }
             gb.Append("\n환자 옆 공간 각도기의 크기 · 측정으로 돌아가면 보입니다</size>");
             guide = gb.ToString();
-            note = MenuKey + "▲▼ : 선택 · 트리거 : 확인 · A : 뒤로" + MenuKeyEnd;
-            band = "설정 · 각도기 크기 — ▲▼ : 선택 · 트리거 : 확인 · A : 뒤로";
+            note = MenuKey + "▲▼ : 선택 · 트리거 : 확인" + MenuKeyEnd;
+            band = "설정 · 각도기 크기 — ▲▼ : 선택 · 트리거 : 확인";
         }
         else
         {
@@ -2937,8 +2995,8 @@ public class RomLineSession : MonoBehaviour
             }
             sb.Append("</size>");
             guide = sb.ToString();
-            note = MenuKey + "▲▼ : 선택 · 트리거 : 확인 · A : 뒤로" + MenuKeyEnd;
-            band = "설정 · 화면 색 — ▲▼ : 선택 · 트리거 : 확인 · A : 뒤로";
+            note = MenuKey + "▲▼ : 선택 · 트리거 : 확인" + MenuKeyEnd;
+            band = "설정 · 화면 색 — ▲▼ : 선택 · 트리거 : 확인";
         }
     }
 
@@ -2968,7 +3026,12 @@ public class RomLineSession : MonoBehaviour
             case MenuReset:
                 return "이번 판에 잰 값을\n모두 지운다\n" + MenuKey + "트리거 : 선택" + MenuKeyEnd;
             case MenuSettings:
-                return "포인터 보정 · 화면 색 ·\n가림 거리 · 각도기 크기\n" + MenuKey + "◀▶ : 탭 이동" + MenuKeyEnd;   // 11-23: 커서만 와도 탭 줄이 설정 항목으로
+                // 11-24: 보통은 «화면 색» 하나 · 관리자(A + B 3초)면 전부
+                return (adminOn ? "<color=#FFB547>관리자 설정</color>\n"
+                                  + "가림 " + OccChoices[occSaved].ToString("0.0", CultureInfo.InvariantCulture) + "m" + (occSaved != 2 ? "(기본 아님)" : "")
+                                  + " · 각도기 " + GaugeChoices[gaugeSaved].ToString("0.0#", CultureInfo.InvariantCulture) + "배" + (gaugeSaved != GaugeDefault ? "(기본 아님)" : "") + "\n"
+                                : "컨트롤러 화면의\n색을 고른다\n")
+                     + MenuKey + "▶ : 들어가기" + MenuKeyEnd;   // 11-23: 커서만 와도 탭 줄이 설정 항목으로
             default:
                 return "로비로 돌아간다\n"
                      + (AnyPointTaken() ? "잰 값은 기기에 남는다\n" : "")
@@ -2993,7 +3056,7 @@ public class RomLineSession : MonoBehaviour
         {
             case MenuRom: return "메뉴 · ROM — 경추 ROM 측정을 시작한다(" + GuidedTabName[RomEntryTab()] + ") · 트리거 : 측정 시작";
             case MenuReset: return "메뉴 · 전체 초기화 — 트리거 : 선택";
-            case MenuSettings: return "메뉴 · 설정 — ◀▶ : 탭 이동";
+            case MenuSettings: return adminOn ? "메뉴 · 관리자 설정 — ▶ : 들어가기" : "메뉴 · 화면 색 — ▶ : 들어가기";
             default: return "메뉴 · 나가기 — 로비로 돌아간다 · 트리거 : 선택";
         }
     }
@@ -3532,7 +3595,7 @@ public class RomLineSession : MonoBehaviour
         {
             // ★11-23: 설정 모드 — 탭 줄 = ≡ · 설정 항목(SetTabCount가 칸 수를 맞춰 두었다)
             for (int t = 0; t < RomLineView.PopupTabs; t++)
-                view.SetTab(t, t == 0 ? "메뉴" : t - 1 < SettingsName.Length ? SettingsName[t - 1] : "", t == settingsCur, false);
+                view.SetTab(t, t == 0 ? "메뉴" : t - 1 < SettingsOrder.Length ? SettingsName[SettingsOrder[t - 1] - 1] : "", t == SettingsPos(settingsCur), false);
             view.FitTabFonts();
             return;
         }
