@@ -790,12 +790,29 @@ public class RomLineSession : MonoBehaviour
 
         // ── A/X — ★10-14 사용자 지시: 탭 창(A로 여닫기)을 없앴다. 측정 확인은 트리거(10-13, Mark) ──
         // ★11-23 사용자 지시: 측정 탭에서 A 길게 = 이 탭(동작 하나) 초기화(종전 B 길게). A 짧게는 안내만. 홈의 A는 종전대로 아무 일도 안 한다(전체 초기화는 홈 메뉴).
+        // ★11-24 사용자 지시: B 길게 = 바로 지우지 않고 확인 창(기본 [취소] · ◀▶ 고르기 · 트리거 실행). 떠 있는 동안 다른 조작은 받지 않는다.
+        if (tabResetAsk >= 0)
+        {
+            if (home || tabResetAsk != CurTab) { tabResetAsk = -1; dirty = true; }
+            else
+            {
+                bool h = stickPush && Mathf.Abs(stick.x) > 0.7f && Mathf.Abs(stick.y) < 0.5f;
+                int r = HandleAsk(h, stick, triggerDown);
+                if (r > 0) { int t = tabResetAsk; tabResetAsk = -1; Buzz(0.12f, 0.8f); ResetTab(t, "B 길게 · [확인]"); }
+                else if (r < 0) { Debug.Log($"[선실측] 이 탭 초기화 취소 — {GuidedTabName[tabResetAsk]}"); tabResetAsk = -1; Play(sndUndo); dirty = true; }
+                return;
+            }
+        }
         if (aLong)
         {
             if (home) return;
-            Debug.Log($"[선실측] A/X 길게({ResetHoldSeconds:F1}초) — {(freeMode ? "이 방식의 점 지우기(자유 측정)" : "이 탭 초기화")}");
+            Debug.Log($"[선실측] B 길게({ResetHoldSeconds:F1}초) — {(freeMode ? "이 방식의 점 지우기(자유 측정)" : "이 탭 초기화 확인 창")}");
             Buzz(0.12f, 0.8f);
-            if (freeMode) FreeClear(); else ResetTab(CurTab, "A/X 길게");
+            if (freeMode) { FreeClear(); return; }
+            tabResetAsk = CurTab;
+            OpenAsk("이 탭 초기화 · " + GuidedTabName[CurTab]);
+            Play(sndPress);
+            dirty = true;
             return;
         }
         if (aTap)
@@ -854,20 +871,18 @@ public class RomLineSession : MonoBehaviour
         if (settingsMode) { HandleSettings(vertical, horizontal, stick, triggerDown, bPressed); return true; }   // 11-23 설정 모드(탭 줄 = 설정 항목)
         if (menuAsk)
         {
-            if (vertical || horizontal)
-            {
-                stickReady = false;
-                return true;
-            }
-            if (bPressed)
+            // ★11-24: 확인 창 한 가지 방식 — 기본 [취소] · ◀▶ 고르기 · 트리거 실행(A 취소 없앰)
+            if (vertical) { stickReady = false; return true; }
+            int r = HandleAsk(horizontal, stick, triggerDown);
+            if (r == 0) return horizontal || triggerDown || bPressed;   // 확인 창이 떠 있는 동안 A는 받지 않는다(넘기지도 않는다)
+            if (r < 0)
             {
                 menuAsk = false;
-                Debug.Log($"[선실측] 홈 메뉴 — {MenuLabel[menuCursor]} 취소(B)");
+                Debug.Log($"[선실측] 홈 메뉴 — {MenuLabel[menuCursor]} 취소(트리거 · [취소])");
                 Play(sndUndo);
                 dirty = true;
                 return true;
             }
-            if (!triggerDown) return false;
             int item = menuCursor;
             menuAsk = false;
             Debug.Log($"[선실측] 홈 메뉴 — {MenuLabel[item]} 실행(트리거)");
@@ -906,6 +921,7 @@ public class RomLineSession : MonoBehaviour
         }
         if (menuCursor == MenuSettings) { EnterSettings("홈 메뉴 트리거"); settingsCur = SetCalib; return true; }   // 11-23: 보통은 커서만 와도 설정 모드다(이 줄은 예비)
         menuAsk = true;
+        OpenAsk("메뉴 " + MenuLabel[menuCursor]);
         Debug.Log($"[선실측] 홈 메뉴 — 확인 안내 → {MenuLabel[menuCursor]}");
         Play(sndPress);
         dirty = true;
@@ -1316,6 +1332,7 @@ public class RomLineSession : MonoBehaviour
     private bool GoTab(int top, string why)
     {
         if (overviewOn) { Deny("체크 후 시작"); return false; }   // 11-23: 개요 중엔 탭 이동 잠금(관제 탭 누름 포함)
+        tabResetAsk = -1;   // 11-24: 관제 탭 누름 등으로 탭이 바뀌면 이 탭 초기화 확인 창은 닫는다
         ExitSettings("탭 이동");   // 11-23: 관제 탭 누름 등으로 설정 모드에서 측정 탭으로 가면 탭 줄을 되돌린다
         if (top == CurTop) return true;
         if (top < 0 || top > LastTop) return false;   // 10-16: 자유 측정을 끄면 FreeTop은 없다
@@ -1570,11 +1587,13 @@ public class RomLineSession : MonoBehaviour
     {
         if (ovWarn.Length > 0 && Time.unscaledTime > ovWarnUntil) { ovWarn = ""; dirty = true; }
 
-        // 나가기 확인 안내 — 트리거 · B만 듣는다
+        // 나가기 확인 창 — ★11-24 한 가지 방식: 기본 [취소] · ◀▶ 고르기 · 트리거 실행
         if (ovExitAsk)
         {
-            if (triggerDown) { Debug.Log("[선실측] 개요 — 나가기(트리거)"); CloseOverview("나가기"); Exit(); return; }
-            if (bDown) { ovExitAsk = false; Debug.Log("[선실측] 개요 — 나가기 취소(B)"); Play(sndUndo); dirty = true; }
+            bool h = stickPush && Mathf.Abs(stick.x) > 0.7f && Mathf.Abs(stick.y) < 0.5f;
+            int r = HandleAsk(h, stick, triggerDown);
+            if (r > 0) { Debug.Log("[선실측] 개요 — 나가기(트리거 · [확인])"); CloseOverview("나가기"); Exit(); return; }
+            if (r < 0) { ovExitAsk = false; Debug.Log("[선실측] 개요 — 나가기 취소(트리거 · [취소])"); Play(sndUndo); dirty = true; }
             return;
         }
 
@@ -1599,7 +1618,7 @@ public class RomLineSession : MonoBehaviour
 
         if (triggerDown)
         {
-            if (ovExitCursor) { ovExitAsk = true; Debug.Log("[선실측] 개요 — 나가기 확인 안내"); Play(sndPress); dirty = true; return; }
+            if (ovExitCursor) { ovExitAsk = true; OpenAsk("개요 나가기"); Play(sndPress); dirty = true; return; }
             if (ovAdvanceAt >= 0f) return;                       // 체크 그림 재생 · 넘어가는 중 — 두 번 눌러 건너뛰지 않게
             if (ovPage < 2) { OverviewTurn(1); return; }          // 조작법 · 포인팅 위치 = 트리거 : 다음
             int k = ovPage - 2;
@@ -1713,7 +1732,7 @@ public class RomLineSession : MonoBehaviour
     /// <summary>개요 중 표시 — 벽면 판(RomLineOverview) · 컨트롤러UI 안내 상자 · 탭 줄. 상태가 바뀔 때만 불린다.</summary>
     private void RefreshOverview()
     {
-        overview.Render(ovPage, ovCheck, ovExitCursor, ovExitAsk, ovWarn, OverviewNarrating);
+        overview.Render(ovPage, ovCheck, ovExitCursor, ovExitAsk, ovWarn, OverviewNarrating, askYes);
         view.SetHomeMenu(-1, null, "", "", false);
         SetSpaceGaugeTab(-1, "개요");
         view.HideMeasure();
@@ -1724,7 +1743,7 @@ public class RomLineSession : MonoBehaviour
         //   안내 글은 넣지 않는다(쪽 · 체크 안내 · 알림은 벽면 판). 할 수 있는 건 나가기뿐 — 아랫줄은 덮개 밖.
         string guide, note, mGuide;
         bool lockOn = !ovExitAsk;
-        if (ovExitAsk) { guide = "<color=#FF8C8C>나가기</color>"; note = "트리거 : 확인 · A : 취소"; mGuide = guide; }
+        if (ovExitAsk) { guide = "<color=#FF8C8C>정말 나갈까요?</color>\n" + AskButtons(); note = AskPickHint; mGuide = "나가기 — 정말 나갈까요? [" + (askYes ? "확인" : "취소") + "]"; }
         else if (calibrating)
         {
             // 11-23: 개요에서 연 끝점 보정 — 보정 안내(덮개 내림)
@@ -2667,7 +2686,7 @@ public class RomLineSession : MonoBehaviour
     private const string AskClose = "</color></b></size>";
     // 상자 아래 힌트 한 줄(시안 부록) — 목록 / 확인 안내
     private const string MenuListHint = "▲▼ : 선택 · ◀▶ : 탭 이동";   // 11-23 통상 용어 · A · B 맞바꿈
-    private const string MenuAskHint = "A : 뒤로";
+    private const string MenuAskHint = AskPickHint;   // 11-24: «A : 뒤로» → 확인 창 한 가지 방식
 
     // ── 설정 모드(11-23 사용자 지시) ── 홈 메뉴 «설정»에서 트리거 → <b>위쪽 탭 줄이 설정 세부 항목으로 바뀐다</b>(≡ · 끝점 보정 · 화면 색).
     //   스틱 ◀▶ = 설정 탭 이동(≡에서 트리거 = 홈 메뉴로) · 끝점 보정 탭: 트리거 = 시작(확인 안내 없음) ·
@@ -2692,6 +2711,36 @@ public class RomLineSession : MonoBehaviour
     private int occSaved = 2, occPickIdx = 2;   // 기본 1.8m(11-17 값)
 
     private string MenuHint() => menuAsk ? MenuAskHint : MenuListHint;
+
+    // ── 확인 창 한 가지 방식(11-24 사용자 지시 «초기화 · 나가기도 동일하게») ── [취소] [확인] 두 칸 · 처음엔 늘 [취소] ·
+    //   스틱 ◀▶ = 고르기 · 트리거 = 고른 칸 실행. A로 취소하지 않는다(A = 되돌리기 하나만). 쓰는 곳: 메뉴 전체 초기화 · 메뉴 나가기 · 개요 나가기 · B 길게(이 동작 초기화).
+    private bool askYes;              // 확인 창 커서 — false = [취소](기본) · true = [확인]
+    private int tabResetAsk = -1;     // B 길게로 연 «이 동작 초기화» 확인 창의 탭(-1 = 없음)
+    private const string AskPickHint = "◀▶ : 고르기 · 트리거 : 실행";
+
+    private string AskButtons() => askYes
+        ? "취소     <color=#FFF233><b>[ 확인 ]</b></color>"
+        : "<color=#FFF233><b>[ 취소 ]</b></color>     확인";
+
+    private void OpenAsk(string what)
+    {
+        askYes = false;
+        Debug.Log($"[선실측] 확인 창 — {what} (기본 = 취소)");
+    }
+
+    /// <summary>확인 창 입력 — 1 = 확인 실행 · -1 = 취소 · 0 = 아직(고르는 중이거나 입력 없음).</summary>
+    private int HandleAsk(bool horizontal, Vector2 stick, bool triggerDown)
+    {
+        if (horizontal)
+        {
+            stickReady = false;
+            bool yes = stick.x > 0f;   // [취소] 왼쪽 · [확인] 오른쪽
+            if (yes != askYes) { askYes = yes; Debug.Log($"[선실측] 확인 창 — 커서 → {(askYes ? "확인" : "취소")}"); Play(sndPress); dirty = true; }
+            return 0;
+        }
+        if (!triggerDown) return 0;
+        return askYes ? 1 : -1;
+    }
 
     private void EnterSettings(string why)
     {
@@ -2901,11 +2950,11 @@ public class RomLineSession : MonoBehaviour
             switch (item)
             {
                 case MenuReset:
-                    return AskOpen + "측정값을 모두 지울까요?" + AskClose + "\n" + MenuKey + "트리거 : 확인 · A : 취소" + MenuKeyEnd;
+                    return AskOpen + "측정값을 모두 지울까요?" + AskClose + "\n" + AskButtons();   // 11-24 확인 창 한 가지 방식(조작은 상자 아래 힌트)
                 default:
                     return AskOpen + "정말 나갈까요?" + AskClose + "\n"
                          + (done < 6 ? "<color=#FF8C8C>아직 " + (6 - done) + "개 동작 남음</color>\n" : "")
-                         + MenuKey + "트리거 : 확인 · A : 취소" + MenuKeyEnd;
+                         + AskButtons();
             }
         }
         switch (item)
@@ -2933,10 +2982,10 @@ public class RomLineSession : MonoBehaviour
         {
             switch (item)
             {
-                case MenuReset: return "메뉴 · 전체 초기화 — 트리거 : 확인 · A : 취소";
+                case MenuReset: return "메뉴 · 전체 초기화 — 측정값을 모두 지울까요? [" + (askYes ? "확인" : "취소") + "] · " + AskPickHint;
                 default:
                     int done = CountConfirmed();
-                    return "메뉴 · 나가기 — 정말 나갈까요?" + (done < 6 ? " (아직 " + (6 - done) + "개 동작 남음)" : "") + " 트리거 : 확인 · A : 취소";
+                    return "메뉴 · 나가기 — 정말 나갈까요?" + (done < 6 ? " (아직 " + (6 - done) + "개 동작 남음)" : "") + " [" + (askYes ? "확인" : "취소") + "] · " + AskPickHint;
             }
         }
         switch (item)
@@ -3066,6 +3115,13 @@ public class RomLineSession : MonoBehaviour
             // ★11-23 사용자 결정: 압박을 재는 동안 능동 값은 안 보인다(압박이 능동 값에 끌리지 않게) — 아랫줄 = 조작만
             if (guideNote.Length == 0 && backupMotion == cm) guideNote = "◀▶ 두 번 : 이전 기록";
             if (guideNote.Length == 0) guideNote = "트리거 : 점 찍기 · A : 되돌리기";
+        }
+        if (tabResetAsk >= 0 && !home)
+        {
+            // ★11-24: B 길게 — 이 동작 초기화 확인 창(기본 [취소])
+            guide = "<color=#FF8C8C>" + GuidedTabName[tabResetAsk] + " 값을 지울까요?</color>\n" + AskButtons();
+            guideNote = AskPickHint;
+            forMonitor = instruction = GuidedTabName[tabResetAsk] + " 값을 지울까요? [" + (askYes ? "확인" : "취소") + "] · " + AskPickHint;
         }
         view.SetTip(tipText);
         view.SetGuide(guide, guideNote);

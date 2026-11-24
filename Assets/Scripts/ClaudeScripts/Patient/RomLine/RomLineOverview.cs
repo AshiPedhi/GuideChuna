@@ -38,7 +38,7 @@ public class RomLineOverview
     private RomLineView view;
     private Transform root;
     private Transform[] pageRoot = new Transform[Pages];
-    private TextMeshPro numText, titleText, subText, pillText, footLeft, footMid, exitText, startText, warnText, hintText;
+    private TextMeshPro numText, titleText, subText, pillText, footLeft, footMid, exitText, startText, warnText, hintText, askButtons;
     private Transform pillBack, exitBack, startBack, warnBack, askRoot;
     private readonly Transform[] bars = new Transform[3];
     // 자세 쪽(3장)
@@ -99,8 +99,10 @@ public class RomLineOverview
         askRoot.SetParent(root, false);
         Q(askRoot, "테두리", 0f, 0f, 0.204f, 0.084f, new Color(1f, 0.55f, 0.55f, 1f), 16);
         Q(askRoot, "바탕", 0f, 0f, 0.2f, 0.08f, CExitBox, 17);
-        T(askRoot, "나가기", 0.22f, CTx, 0f, 0.013f, 0.2f, TextAlignmentOptions.Center, view.FontBold, 18);
-        T(askRoot, "트리거 : 확인 · A : 취소", 0.12f, CTx, 0f, -0.018f, 0.2f, TextAlignmentOptions.Center, view.FontMedium, 18);
+        T(askRoot, "정말 나갈까요?", 0.2f, CTx, 0f, 0.018f, 0.2f, TextAlignmentOptions.Center, view.FontBold, 18);
+        // 11-24 확인 창 한 가지 방식 — [취소] [확인] · 기본 취소 · ◀▶ 고르기 · 트리거 실행
+        askButtons = T(askRoot, "", 0.14f, CTx, 0f, -0.008f, 0.2f, TextAlignmentOptions.Center, view.FontBold, 18);
+        T(askRoot, "◀▶ : 고르기 · 트리거 : 실행", 0.1f, CTx2, 0f, -0.03f, 0.2f, TextAlignmentOptions.Center, view.FontMedium, 18);
 
         root.gameObject.SetActive(false);
     }
@@ -188,7 +190,7 @@ public class RomLineOverview
     /// 상태가 바뀔 때만 부른다. page 0~4 · check = 자세 셋의 체크 · checkTime = 체크한 때(전환 재생 시작) ·
     /// exitCursor = ▼ 나가기를 골랐다 · exitAsk = 나가기 확인 안내 · warn = 아래 주황 알림(없으면 "").
     /// </summary>
-    public void Render(int page, bool[] check, bool exitCursor, bool exitAsk, string warn, bool narrating)
+    public void Render(int page, bool[] check, bool exitCursor, bool exitAsk, string warn, bool narrating, bool askYes)
     {
         if (root == null) return;
         for (int p = 0; p < Pages; p++)
@@ -259,6 +261,7 @@ public class RomLineOverview
             SetCenterX(warnBack, 0f, ww);
         }
         if (askRoot.gameObject.activeSelf != exitAsk) askRoot.gameObject.SetActive(exitAsk);
+        if (exitAsk) askButtons.text = askYes ? "취소     <color=#FFF233>[ 확인 ]</color>" : "<color=#FFF233>[ 취소 ]</color>     확인";
 
         if (page != shownPage || (page >= 2 && check[page - 2] != shownChecked)) shownFrame = -1;   // 그림을 처음부터
         shownPage = page;
