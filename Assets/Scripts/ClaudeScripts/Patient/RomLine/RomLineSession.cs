@@ -222,7 +222,7 @@ public class RomLineSession : MonoBehaviour
     private const int MenuRom = 0, MenuReset = 1, MenuSettings = 2, MenuExit = 3;
     private static readonly string[] MenuLabel = { "ROM", "전체 초기화", "설정", "나가기" };   // 11-23: «측정값 초기화» → «전체 초기화»(통상 용어)
     // 설정 안의 항목(탭) — 지금은 끝점 보정 하나. 둘 이상이 되면 확인 안내 중 스틱 좌우가 이 탭을 옮긴다(위 탭 줄은 안 옮긴다 · 시안 ⑦).
-    private static readonly string[] SettingsName = { "포인터 보정", "화면 색", "가림 거리" };   // 11-23: «끝점 보정» → «포인터 보정»   // 11-23: «가림 거리»(폐색 상한) 추가   // 11-23: «화면 색»(컨트롤러UI 색 프리셋) 추가 — 설정 모드 탭 줄 순서(settingsCur − 1)
+    private static readonly string[] SettingsName = { "포인터 보정", "화면 색", "가림 거리", "각도기 크기" };   // 11-24: «각도기 크기»(공간 각도기 배율) 추가   // 11-23: «끝점 보정» → «포인터 보정»   // 11-23: «가림 거리»(폐색 상한) 추가   // 11-23: «화면 색»(컨트롤러UI 색 프리셋) 추가 — 설정 모드 탭 줄 순서(settingsCur − 1)
     private int menuCursor = MenuRom;
     private bool menuAsk;                 // 설명 상자에 확인 안내가 떠 있다(초기화 · 설정 · 나가기)
     private bool confirmWait;             // 동작 하나(세 직선)를 다 찍었다 — A/X(확인)를 기다린다
@@ -400,6 +400,9 @@ public class RomLineSession : MonoBehaviour
         occSaved = Mathf.Clamp(PlayerPrefs.GetInt(OccKey, 2), 0, OccChoices.Length - 1);   // 11-23 설정 › 가림 거리(기기에 저장)
         occPickIdx = occSaved;
         RomLineOcclusion.SetMaxDistance(OccChoices[occSaved]);
+        gaugeSaved = Mathf.Clamp(PlayerPrefs.GetInt(GaugeKey, GaugeDefault), 0, GaugeChoices.Length - 1);   // 11-24 설정 › 각도기 크기(기기에 저장)
+        gaugePickIdx = gaugeSaved;
+        Debug.Log($"[선실측] 각도기 크기 — {GaugeChoices[gaugeSaved]:0.##}배(기기 저장값 · 기본 {GaugeChoices[GaugeDefault]:0.##}배)");
         view.SetMode(false);
         view.SetTabCount(LastTop + 1);   // 10-16: 자유 측정을 끄면 탭 넷 · 11-23: 동작 여섯으로 나눠 일곱(홈 + 6)
         freeView.SetVisible(true);   // 바닥의 3축 십자는 두 모드가 같이 쓴다
@@ -2654,7 +2657,14 @@ public class RomLineSession : MonoBehaviour
     private bool settingsMode;
     private int settingsCur = 1;      // 0 = ≡(홈 메뉴로) · 1.. = SettingsName[settingsCur - 1]
     private int colorPickIdx;
-    private const int SetCalib = 1, SetColor = 2, SetOcc = 3;
+    private const int SetCalib = 1, SetColor = 2, SetOcc = 3, SetGauge = 4;
+    // ── 설정 › 각도기 크기(11-24 사용자 지시 «1.2 1.25 1.3 1.5배로 설정할 수 있게» · 1.0도 넣고 기본 1.2) ── 공간 각도기 반지름 = spaceGaugeRadius × 배율.
+    //   메뉴(설정) 화면에선 공간 각도기가 숨어 있어 미리 보기는 안 보인다 — 정하고 측정으로 돌아가면 그 크기로 다시 그린다.
+    private static readonly float[] GaugeChoices = { 1.0f, 1.2f, 1.25f, 1.3f, 1.5f };
+    private const int GaugeDefault = 1;   // 1.2배
+    private const string GaugeKey = "RomLine.SpaceGaugeScale";
+    private int gaugeSaved = GaugeDefault, gaugePickIdx = GaugeDefault;
+    private float SpaceGaugeRadiusNow => spaceGaugeRadius * GaugeChoices[gaugeSaved];
     // ── 설정 › 가림 거리(11-23 사용자 지시) ── 이 거리 안의 현실 물체(환자 · 손)만 벽면UI를 가린다. 더 먼 방 벽 · 가구는 무시. 기기에 저장.
     private static readonly float[] OccChoices = { 1.0f, 1.5f, 1.8f, 2.5f };
     private const string OccKey = "RomLine.OccMaxDistance";
@@ -2680,6 +2690,7 @@ public class RomLineSession : MonoBehaviour
         settingsMode = false;
         if (view.ThemeIndex != themeSaved) view.SetTheme(themeSaved);   // 정하지 않은 미리 보기는 원래 색으로
         if (occPickIdx != occSaved) { occPickIdx = occSaved; RomLineOcclusion.SetMaxDistance(OccChoices[occSaved]); }   // 가림 거리도
+        gaugePickIdx = gaugeSaved;   // 각도기 크기도(정하지 않은 고르기는 버린다)
         view.SetTabCount(LastTop + 1);
         Debug.Log($"[선실측] 설정 — 나감({why})");
         dirty = true;
@@ -2722,6 +2733,14 @@ public class RomLineSession : MonoBehaviour
                 dirty = true;
                 return;
             }
+            if (settingsCur == SetGauge)
+            {
+                int gn = GaugeChoices.Length;
+                gaugePickIdx = (gaugePickIdx + (stick.y < 0f ? 1 : -1) + gn) % gn;
+                Play(sndPress);
+                dirty = true;
+                return;
+            }
             if (settingsCur != SetColor) return;
             int n = RomLineView.ThemeName.Length;
             colorPickIdx = (colorPickIdx + (stick.y < 0f ? 1 : -1) + n) % n;
@@ -2749,6 +2768,18 @@ public class RomLineSession : MonoBehaviour
             dirty = true;
             return;
         }
+        if (settingsCur == SetGauge)
+        {
+            gaugeSaved = gaugePickIdx;
+            PlayerPrefs.SetInt(GaugeKey, gaugeSaved);
+            PlayerPrefs.Save();
+            spaceGaugeTab = -1;   // 다음 갱신 때 새 반지름으로 다시 띄운다
+            Debug.Log($"[선실측] 각도기 크기 — {GaugeChoices[gaugeSaved]:0.##}배로 정했다(기기에 저장 · 반지름 {SpaceGaugeRadiusNow:F3}m)");
+            Buzz(0.08f, 0.6f);
+            Play(sndMark);
+            dirty = true;
+            return;
+        }
         // 화면 색 — 정하기
         themeSaved = colorPickIdx;
         PlayerPrefs.SetInt(ThemeKey, themeSaved);
@@ -2766,7 +2797,8 @@ public class RomLineSession : MonoBehaviour
         settingsCur = next;
         colorPickIdx = themeSaved;
         occPickIdx = occSaved;
-        Debug.Log($"[선실측] 설정 — 탭 → {(settingsCur == 0 ? "≡(메뉴 목록)" : SettingsName[settingsCur - 1])}");
+        gaugePickIdx = gaugeSaved;
+        Debug.Log($"[선실측] 설정 — 탭 →{(settingsCur == 0 ? "≡(메뉴 목록)" : SettingsName[settingsCur - 1])}");
         Play(sndPress);
         dirty = true;
     }
@@ -2803,6 +2835,23 @@ public class RomLineSession : MonoBehaviour
             guide = ob.ToString();
             note = MenuKey + "▲▼ : 선택 · 트리거 : 확인 · A : 뒤로" + MenuKeyEnd;
             band = "설정 · 가림 거리 — ▲▼ : 선택 · 트리거 : 확인 · A : 뒤로";
+        }
+        else if (settingsCur == SetGauge)
+        {
+            var gb = new StringBuilder(160);   // 설정 상태가 바뀔 때만
+            gb.Append("각도기 크기\n").Append(SubInfo);
+            for (int i = 0; i < GaugeChoices.Length; i++)
+            {
+                if (i > 0) gb.Append("  ");
+                string v = GaugeChoices[i].ToString("0.0#", CultureInfo.InvariantCulture) + "배";
+                if (i == gaugePickIdx) gb.Append("<color=#FFF233>▶ ").Append(v).Append("</color>");
+                else gb.Append(v);
+                if (i == gaugeSaved) gb.Append("(현재)");
+            }
+            gb.Append("\n환자 옆 공간 각도기의 크기 · 측정으로 돌아가면 보입니다</size>");
+            guide = gb.ToString();
+            note = MenuKey + "▲▼ : 선택 · 트리거 : 확인 · A : 뒤로" + MenuKeyEnd;
+            band = "설정 · 각도기 크기 — ▲▼ : 선택 · 트리거 : 확인 · A : 뒤로";
         }
         else
         {
@@ -2848,7 +2897,7 @@ public class RomLineSession : MonoBehaviour
             case MenuReset:
                 return "이번 판에 잰 값을\n모두 지운다\n" + MenuKey + "트리거 : 선택" + MenuKeyEnd;
             case MenuSettings:
-                return "포인터 보정 · 화면 색 ·\n가림 거리\n" + MenuKey + "◀▶ : 탭 이동" + MenuKeyEnd;   // 11-23: 커서만 와도 탭 줄이 설정 항목으로
+                return "포인터 보정 · 화면 색 ·\n가림 거리 · 각도기 크기\n" + MenuKey + "◀▶ : 탭 이동" + MenuKeyEnd;   // 11-23: 커서만 와도 탭 줄이 설정 항목으로
             default:
                 return "로비로 돌아간다\n"
                      + (AnyPointTaken() ? "잰 값은 기기에 남는다\n" : "")
@@ -3130,7 +3179,7 @@ public class RomLineSession : MonoBehaviour
         zeroDir.Normalize();
         LogSpaceGaugeDir(want, n, zeroRef, zeroDir, first);
         // ★디자인은 VR ROM 각도기와 통일(11-16) — 눈금 색 = 면(탭) · 도달점 = 숫자만(동작 이름 없음 · 능동 하늘색 / 압박 붉은 주황)
-        spaceGauge.Show(spaceGaugeCenter, n, zeroDir, spaceGaugeRadius, want,
+        spaceGauge.Show(spaceGaugeCenter, n, zeroDir, SpaceGaugeRadiusNow, want,   // 11-24: × 설정 › 각도기 크기
                         on0, results[m0 * 2].signedAngle, results[m0 * 2 + 1].valid, results[m0 * 2 + 1].signedAngle,
                         on1, results[m1 * 2].signedAngle, results[m1 * 2 + 1].valid, results[m1 * 2 + 1].signedAngle);
     }
@@ -3221,7 +3270,7 @@ public class RomLineSession : MonoBehaviour
         }
         spaceGaugeCenter = pos;
         float eyeSide = eye != null ? Vector3.Dot(eye.position - c, pos - c) : 0f;
-        Debug.Log($"[선실측·각도기] 띄움 — {PlaneTabName[tab]} ({why}) · {how} · 중심 {centerHow} {c:F2}(점 평균 {avg:F2}) · 각도기 {pos:F2} · 반지름 {spaceGaugeRadius:F2} · 눈 {(eye != null ? eye.position : Vector3.zero):F2} · " +
+        Debug.Log($"[선실측·각도기] 띄움 — {PlaneTabName[tab]} ({why}) · {how} · 중심 {centerHow} {c:F2}(점 평균 {avg:F2}) · 각도기 {pos:F2} · 반지름 {SpaceGaugeRadiusNow:F3}({spaceGaugeRadius:F2} × {GaugeChoices[gaugeSaved]:0.##}배) · 눈{(eye != null ? eye.position : Vector3.zero):F2} · " +
                   $"법선 {n:F2} · 눈·각도기가 환자 반대쪽인가 {(eyeSide < 0f ? "예" : "★아니오")}({eyeSide:F3})");
     }
 
