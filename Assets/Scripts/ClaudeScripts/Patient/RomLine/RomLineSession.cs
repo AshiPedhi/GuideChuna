@@ -1627,14 +1627,13 @@ public class RomLineSession : MonoBehaviour
             bool vertical = Mathf.Abs(stick.y) > 0.7f && Mathf.Abs(stick.x) < 0.5f;
             bool horizontal = Mathf.Abs(stick.x) > 0.7f && Mathf.Abs(stick.y) < 0.5f;
             if (vertical || horizontal) stickReady = false;
-            if (vertical) MoveOverviewCursor(stick.y < 0f ? 1 : -1);
+            // ★11-24 사용자 지시 «개요에서 나가기 삭제»: ▲▼ 나가기 커서도 없앴다 — 개요에서 스틱은 아무 일도 안 한다
             // ★11-24: ◀▶ 쪽 넘기기는 없앴다(다음은 트리거만)
             return;
         }
 
         if (triggerDown)
         {
-            if (ovExitCursor) { ovExitAsk = true; OpenAsk("개요 나가기"); Play(sndPress); dirty = true; return; }
             if (ovAdvanceAt >= 0f) return;                       // 체크 그림 재생 · 넘어가는 중 — 두 번 눌러 건너뛰지 않게
             if (ovPage < 2) { OverviewTurn(1); return; }          // 조작법 · 포인팅 위치 = 트리거 : 다음
             int k = ovPage - 2;
@@ -1778,7 +1777,7 @@ public class RomLineSession : MonoBehaviour
         {
             guide = " ";   // 자리만(덮개가 덮는다)
             // 11-23: 아랫줄 = 설정 · 나가기(스틱 ▲▼) — 고른 쪽만 노랑
-            note = ovCur == 2 ? "<color=#FFF233>트리거 : 나가기</color>" : "▼ : 나가기";
+            note = "";   // 11-24: 개요 나가기 삭제
             mGuide = "잠금";
         }
         view.SetGuide(guide, note);

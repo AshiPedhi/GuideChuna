@@ -16,7 +16,7 @@ public class RomLineOverview
     private const float Fps = 12f;
 
     private static readonly string[] PageTitle = { "조작법", "포인팅 위치", "자세정렬", "자세정렬", "자세정렬" };
-    private static readonly string[] PageSub = { "오른쪽 컨트롤러", "동작마다 두 점", "허리", "가슴 · 어깨", "어깨 고정" };
+    private static readonly string[] PageSub = { "", "동작마다 두 점", "허리", "가슴 · 어깨", "어깨 고정" };
     /// <summary>자세정렬 문구 — 경추ROM측정.csv «자세정렬» 세 줄 그대로(나레이션 자세점검1~3과 같은 글).</summary>
     public static readonly string[] PostureText =
     {
@@ -109,33 +109,40 @@ public class RomLineOverview
 
     private void BuildControls(Transform pg)
     {
-        // ★11-23 사용자 지시: A · B 맞바꿈 · 조작만 짧게 · 통상 용어
-        // ★11-24 사용자 지시(간소화): 개요는 트리거 = 다음 · 체크만(◀▶ 쪽 넘기기 없앰)
-        string[] keys = { "트리거", "A", "B 길게 1초", "스틱 ◀▶", "스틱 ▲▼", null, "트리거", "스틱 ▼" };
-        // 11-24 조작 아이콘(시안 V0.6) — 키 칸 = 아이콘 + 이름(이 쪽은 이름을 익히는 곳). 에셋이 없으면 위 글 그대로.
-        string[] iconKeys = { "trigger", "A", "B_hold", "stick_lr", "stick_ud", null, "trigger", "stick_ud" };
-        string[] iconNames = { "트리거", "A", "B 길게", "스틱", "스틱", null, "트리거", "스틱" };
-        bool useIcons = RomLineView.ControlIcons() != null;
-        string[] desc = { "점 찍기", "되돌리기", "이 동작 다시 재기", "탭 이동", "선택", null,   // 11-24: B 길게 = 확인 창 뒤 지우고 다시 재기
-                          "다음 · 체크", "나가기" };
-        float y = 0.108f;
-        for (int i = 0; i < keys.Length; i++)
+        // ★11-24 사용자 지시(시안 D:/CoCoChuna_XR-ROM_개요_조작법_시안_V0.2_20261124): 옆 표 삭제(그림과 중복) · 그림을 쪽 가운데 크게 ·
+        //   그림 속 글은 지웠다(controller.png = 지시선 · 점만) — 버튼 설명은 여기서 얹는다(조작이 바뀌면 이 표 하나만 고친다) ·
+        //   «개요에서는» 따로 적지 않고 버튼마다 설명 하나로 통일.
+        const float ImgH = 0.25f, ImgCy = -0.001f;           // 그림 1024 × 691 px
+        const float Mpp = ImgH / 691f;                       // 그림 1px = m
+        const float ImgL = -1024f * Mpp * 0.5f, ImgT = ImgCy + ImgH * 0.5f;
+        Img(pg, "RomLine/Overview/controller", 0f, ImgCy, 0.5f, ImgH);
+        // (그림 px x, y = 지시선 끝) · 정렬 · 이름 · 설명
+        Label(pg, ImgL + 605f * Mpp, ImgT - 70f * Mpp, 'l', "스틱", "◀▶ 탭 이동 · ▲▼ 선택");
+        Label(pg, ImgL + 605f * Mpp, ImgT - 212f * Mpp, 'l', "Meta 버튼 길게", "화면 위치 맞춤");
+        Label(pg, ImgL + 163f * Mpp, ImgT - 170f * Mpp, 'r', "B 길게 1초", "이 동작 다시 재기");
+        Label(pg, ImgL + 163f * Mpp, ImgT - 278f * Mpp, 'r', "A", "되돌리기");
+        Label(pg, ImgL + 640f * Mpp, ImgT - 592f * Mpp, 'c', "트리거", "점 찍기 · 체크 · 실행");
+        Label(pg, ImgL + 940f * Mpp, ImgT - 592f * Mpp, 'c', "그립", "쓰지 않음");
+        T(pg, "오른쪽 컨트롤러 · 버튼면", 0.085f, CTx3, ImgL + 380f * Mpp, ImgT - 668f * Mpp, 0.15f, TextAlignmentOptions.Center, view.FontMedium);
+        T(pg, "안쪽 옆모습", 0.085f, CTx3, ImgL + 772f * Mpp, ImgT - 296f * Mpp, 0.15f, TextAlignmentOptions.Center, view.FontMedium);
+    }
+
+    /// <summary>조작법 그림의 버튼 설명 — (x, y) = 지시선 끝. 'l' 오른쪽으로 · 'r' 왼쪽으로(이름 위 · 설명 아래가 선을 사이에 둔다) · 'c' 선 아래 가운데.</summary>
+    private void Label(Transform pg, float x, float y, char align, string name, string desc)
+    {
+        const float W = 0.2f, Gap = 0.004f;
+        Color cDesc = new Color(0.66f, 0.78f, 0.91f, 1f);
+        if (align == 'c')
         {
-            if (keys[i] == null)
-            {
-                T(pg, "개요에서는", 0.1f, CBlue, -0.375f + 0.1f, y + 0.004f, 0.2f, TextAlignmentOptions.Left, view.FontMedium);
-                Q(pg, "구분", -0.19f, y + 0.012f, 0.37f, 0.001f, CBox3, 11);
-                y -= 0.024f;
-                continue;
-            }
-            bool overview = i > 5;
-            Q(pg, "키 " + i, -0.333f, y, 0.082f, 0.022f, overview ? CNavy : CBox3, 11);
-            T(pg, useIcons ? "<sprite name=\"" + iconKeys[i] + "\" tint=1> " + iconNames[i] : keys[i], 0.11f, overview ? CBlue : CTx, -0.333f, y, 0.082f, TextAlignmentOptions.Center, view.FontBold);
-            T(pg, desc[i], 0.13f, CTx, -0.283f + 0.13f, y, 0.26f, TextAlignmentOptions.Left, view.FontMedium);
-            y -= 0.027f;   // 11-23: 줄이 하나 늘어(8줄) 간격을 좁혔다
+            T(pg, name, 0.17f, CTx, x, y - 0.012f, W, TextAlignmentOptions.Center, view.FontBold);
+            T(pg, desc, 0.13f, cDesc, x, y - 0.029f, W, TextAlignmentOptions.Center, view.FontMedium);
+            return;
         }
-        Q(pg, "그림 바탕", 0.1875f, -0.0075f, 0.375f, 0.255f, CBox, 11);
-        Img(pg, "RomLine/Overview/controller", 0.1875f, -0.0075f, 0.36f, 0.255f);
+        bool left = align == 'l';
+        float cx = left ? x + Gap + W * 0.5f : x - Gap - W * 0.5f;
+        var a = left ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
+        T(pg, name, 0.17f, CTx, cx, y + 0.0115f, W, a, view.FontBold);
+        T(pg, desc, 0.13f, cDesc, cx, y - 0.007f, W, a, view.FontMedium);
     }
 
     private void BuildPoints(Transform pg)
@@ -210,23 +217,21 @@ public class RomLineOverview
         SetCenterX(pillText.transform, 0.375f - pw * 0.5f, -1f);
         pillBack.GetComponent<Renderer>().material.color = all ? CGreenBox : CBox;
 
-        footLeft.text = $"자세정렬 체크 <color=#F2F3F5><b>{done}/3</b></color>";
-        for (int i = 0; i < 3; i++) bars[i].GetComponent<Renderer>().material.color = check[i] ? CGreen : CBox3;
+        // ★11-24 사용자 지시: 바닥 왼쪽 «자세정렬 체크 n/3» · 막대 삭제 · 가운데는 동그라미만 · 나가기 삭제
+        footLeft.text = "";
+        for (int i = 0; i < 3; i++) if (bars[i].gameObject.activeSelf) bars[i].gameObject.SetActive(false);
+        if (exitBack.gameObject.activeSelf) { exitBack.gameObject.SetActive(false); exitText.gameObject.SetActive(false); }
         var sb = new System.Text.StringBuilder(96);   // 상태가 바뀔 때만 — 매 프레임 아님
-        sb.Append("<color=#F2F3F5><b>").Append(page + 1).Append("/5</b></color>   ");
         for (int p = 0; p < Pages; p++)
         {
             bool cur = p == page, ok = p >= 2 && check[p - 2];
             sb.Append(cur ? "<color=#F2F3F5>●</color>" : ok ? "<color=#73E68C>●</color>" : "○").Append(' ');
         }
-        if (page < 2) sb.Append("  트리거 : 다음");   // 11-24: ◀▶ 쪽 넘기기 없앰 — 자세 쪽은 체크 칸이 안내한다
         footMid.text = RomLineView.Iconize(sb.ToString());   // 11-24 «트리거 : » → 아이콘(상태가 바뀔 때만)
 
         bool last = page == Pages - 1;
         // 11-24: «트리거 : 측정 시작» 버튼은 없앴다 — 마지막 체크 뒤 저절로 시작한다
         if (startBack.gameObject.activeSelf) { startBack.gameObject.SetActive(false); startText.gameObject.SetActive(false); }
-        exitBack.GetComponent<Renderer>().material.color = exitCursor ? CNavy : CBox;
-        exitText.color = exitCursor ? CYellow : CTx2;
 
         // 자세 쪽
         if (page >= 2)
