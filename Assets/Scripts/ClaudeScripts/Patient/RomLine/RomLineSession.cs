@@ -407,7 +407,7 @@ public class RomLineSession : MonoBehaviour
         view.SetMode(false);
         view.SetTabCount(LastTop + 1);   // 10-16: 자유 측정을 끄면 탭 넷 · 11-23: 동작 여섯으로 나눠 일곱(홈 + 6)
         freeView.SetVisible(true);   // 바닥의 3축 십자는 두 모드가 같이 쓴다
-        view.SetIdleTitle("XR-ROM 경추 " + (evalMode ? "평가" : "실습"));   // ★11-23 사용자 지시: 측정값 판 위 타이틀
+        view.SetIdleTitle("경추 ROM 진단 " + (evalMode ? "평가" : "실습"));   // ★11-24 사용자 지시: «XR-ROM 경추 실습» → «경추 ROM 진단 실습» · 평가는 «경추 ROM 진단 평가»   // ★11-23 사용자 지시: 측정값 판 위 타이틀
         // ★11-23 사용자 지시: 원점 초기화(Meta 버튼 길게) 때마다 전면UI 높이를 지금 눈높이로 — 늘 켬
         if (OVRManager.display != null) { OVRManager.display.RecenteredPose += OnRecentered; recenterHooked = true; }
         OpenOverview("시작");        // ★11-23 사용자 지시: 측정 전에 개요(조작법 · 포인팅 위치 · 자세정렬 체크)를 거친다 — 실습 · 평가 둘 다
@@ -2521,7 +2521,7 @@ public class RomLineSession : MonoBehaviour
         if (on && !resultOn) resultElapsed = Time.realtimeSinceStartup - measureStartAt;
         int el = Mathf.Max(0, Mathf.RoundToInt(resultElapsed));
         string user = monitorUser.Length > 0 ? " · " + monitorUser : "";
-        string title = "XR-ROM 경추 · " + (evalMode ? "평가" : "실습") + " 완료";
+        string title = "경추 ROM 진단 " + (evalMode ? "평가" : "실습") + " 완료";   // 11-24 타이틀 바꿈
         string sub = resultWhen + " · 소요 " + (el / 60).ToString("00") + ":" + (el % 60).ToString("00") + user
                    + (!evalMode ? "" : hasBase ? " · 실습 " + baseWhen + " 기준" : " · 비교할 실습 기록 없음");
         view.SetResultWindow(on, eval, title, sub);
@@ -3121,6 +3121,7 @@ public class RomLineSession : MonoBehaviour
 
         int tab = CurTab, cm = MotionOf(group);
         string instruction, tipText = "", guide, note = noteText, forMonitor, guideNote = noteText;
+        bool guideIcons = true;
         // ★10-13 사용자 지시: 안내는 한 문장이다 — «○○ · 중립 / 능동 / 압박을 측정하세요». 어느 점을 찍으라는 말은 하지 않는다(컨트롤러 끝의 이름표에만 남는다).
         //   동작 하나를 다 재면 안내에 능동 · 압박의 각을 띄우고 확인(트리거)을 기다린다 — ★확인해야 결과표에 기록된다(10-13 오후). 아랫줄은 알림, 없으면 버튼 안내.
         if (home)
@@ -3158,7 +3159,8 @@ public class RomLineSession : MonoBehaviour
             forMonitor = instruction = $"{MotionName[cm]} 측정 완료 · 능동 {av} · 압박 {pv} / {dv} · 스틱 ◀▶ : 저장하고 다음 탭";
             // ★11-24 사용자 지시: «{동작} 측정 완료» 한 줄(흰 동작 이름 중복 없음 · 아이콘 없음) · 아랫줄 = 남은 버튼 기능만(탭 이동 스틱 안내 없앰)
             guide = $"<color=#73E68C>{MotionName[cm]} 측정 완료</color>\n능동 {av}\n압박 {pv} / {dv}";   // 안내는 폭이 좁다 — 줄을 나눈다
-            if (guideNote.Length == 0) guideNote = "A : 마지막 직선 지우기 · B 길게 : 다시 재기";   // 11-23: 3직선 때 이미 저장 · 탭을 넘기면 잠김
+            if (guideNote.Length == 0) guideNote = "A : 마지막 직선 지우기 · B 길게 : 다시 재기";
+            guideIcons = false;   // 11-24 사용자 지시: 측정 완료는 아이콘 없이   // 11-23: 3직선 때 이미 저장 · 탭을 넘기면 잠김
         }
         else if (TabComplete(tab))
         {
@@ -3171,6 +3173,7 @@ public class RomLineSession : MonoBehaviour
             string lp = results[tab * 2 + 1].valid ? results[tab * 2 + 1].angle.ToString("F1") + "°" : "—";
             guide = "<color=#73E68C>" + GuidedTabName[tab] + " 측정 완료</color>\n능동 " + la + "\n압박 " + lp + " / " + DiffText(tab);
             if (guideNote.Length == 0) guideNote = "B 길게 : 다시 재기";
+            guideIcons = false;   // 11-24 사용자 지시: 측정 완료는 아이콘 없이
         }
         else
         {
@@ -3193,7 +3196,7 @@ public class RomLineSession : MonoBehaviour
             forMonitor = instruction = GuidedTabName[tabResetAsk] + " 값을 지울까요? [" + (askYes ? "확인" : "취소") + "] · " + AskPickHint;
         }
         view.SetTip(tipText);
-        view.SetGuide(guide, guideNote);
+        view.SetGuide(guide, guideNote, guideIcons);
         bool menuOn = home && !calibrating && !(settingsMode && settingsCur > 0);   // 11-23: 설정 모드라도 ≡ 탭이면 메뉴 목록 그대로
         view.SetHomeMenu(menuOn ? menuCursor : -1, MenuLabel, menuOn ? MenuDesc(menuCursor, menuAsk) : "",
                          menuOn ? MenuHint() : "", menuAsk);

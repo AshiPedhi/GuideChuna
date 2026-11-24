@@ -1225,11 +1225,12 @@ public class RomLineView
     /// 안내의 두 줄 — 지금 할 일 한 문장(색은 리치 텍스트로 넣어 온다) · 알림(없으면 빈 줄). 두 모드가 같이 쓴다.
     /// 메인 화면 아래의 안내 띠에도 같은 글을 넣는다 — 띠는 넓으니 줄바꿈을 띄어쓰기로 펼친다(상태가 바뀔 때만 불린다).
     /// </summary>
-    public void SetGuide(string line, string noteText)
+    public void SetGuide(string line, string noteText, bool icons = true)
     {
         rawGuideLine = line;
         rawGuideNote = noteText;
-        string ln = NoBreakUnits(Iconize(ApplyRich(line))), nt = NoBreakUnits(Iconize(ApplyRich(noteText)));   // 11-23: 컨트롤러UI만 프리셋 색 · 조작 묶음은 안 끊는다
+        // 11-24 사용자 지시: 측정 완료 상태는 아이콘 없이 글만(icons = false)
+        string ln = NoBreakUnits(icons ? Iconize(ApplyRich(line)) : ApplyRich(line)), nt = NoBreakUnits(icons ? Iconize(ApplyRich(noteText)) : ApplyRich(noteText));   // 11-23: 컨트롤러UI만 프리셋 색 · 조작 묶음은 안 끊는다
         guideLine.text = ln;
         guideNote.text = nt;
         float w = GuideW - 0.02f;
