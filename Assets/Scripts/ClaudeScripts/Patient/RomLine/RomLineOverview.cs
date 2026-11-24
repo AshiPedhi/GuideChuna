@@ -115,7 +115,8 @@ public class RomLineOverview
         const float ImgH = 0.25f, ImgCy = -0.001f;           // 그림 1024 × 691 px
         const float Mpp = ImgH / 691f;                       // 그림 1px = m
         const float ImgL = -1024f * Mpp * 0.5f, ImgT = ImgCy + ImgH * 0.5f;
-        Img(pg, "RomLine/Overview/controller", 0f, ImgCy, 0.5f, ImgH);
+        // ★11-24 기기 캡처: 이 PNG는 가져오기 설정(nPOTScale ToNearest)으로 1024 × 512가 돼 tex 비율(2.0)로 그리면 1.35배 넓어져 글이 지시선에서 벗어났다 → 원본 비율로
+        Img(pg, "RomLine/Overview/controller", 0f, ImgCy, 1024f * Mpp, ImgH, 1024f / 691f);
         // (그림 px x, y = 지시선 끝) · 정렬 · 이름 · 설명
         Label(pg, ImgL + 605f * Mpp, ImgT - 70f * Mpp, 'l', "스틱", "◀▶ 탭 이동 · ▲▼ 선택");
         Label(pg, ImgL + 605f * Mpp, ImgT - 212f * Mpp, 'l', "Meta 버튼 길게", "화면 위치 맞춤");
@@ -316,13 +317,13 @@ public class RomLineOverview
         return t;
     }
 
-    private Material Img(Transform parent, string path, float x, float y, float boxW, float boxH)
+    private Material Img(Transform parent, string path, float x, float y, float boxW, float boxH, float srcAspect = 0f)
     {
         Texture2D tex = path != null ? Resources.Load<Texture2D>(path) : null;
         float w = boxW, h = boxH;
         if (tex != null)
         {
-            float aspect = tex.width / (float)tex.height;
+            float aspect = srcAspect > 0f ? srcAspect : tex.width / (float)tex.height;   // 11-24: 가져오기에서 크기가 바뀐 그림은 원본 비율을 넘긴다
             if (boxW / boxH > aspect) w = boxH * aspect; else h = boxW / aspect;
         }
         else if (path != null) Debug.LogWarning($"[선실측] ★개요 — 그림을 못 읽었다: Resources/{path}");
