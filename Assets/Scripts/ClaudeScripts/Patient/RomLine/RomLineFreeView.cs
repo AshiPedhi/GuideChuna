@@ -84,8 +84,8 @@ public class RomLineFreeView
         axForward = Axis("앞뒤 축", FloorColor, 2);
         axRight = Axis("좌우 축", FloorColor, 2);
         axArrow = Axis("정면 화살표", FloorColor, 3);
-        facingLabel = RomLineView.Outlined(v.MakeText(axesRoot, FacingText, 0.32f, TextAlignmentOptions.Center, 5));   // ★11-23 사용자 «글씨 좀 키워» 0.20 → 0.32(1.6배)
-        facingLabel.rectTransform.sizeDelta = new Vector2(0.64f, 0.08f);
+        facingLabel = RomLineView.Outlined(v.MakeText(axesRoot, FacingText, 0.64f, TextAlignmentOptions.Center, 5));   // ★11-23 사용자 «글씨 좀 키워» 0.20 → 0.32(1.6배) · ★11-24 «바닥 글씨 2배» 0.32 → 0.64
+        facingLabel.rectTransform.sizeDelta = new Vector2(1.28f, 0.16f);
         axesRoot.gameObject.SetActive(false);
         world.gameObject.SetActive(false);
     }
@@ -224,7 +224,7 @@ public class RomLineFreeView
         axArrow.SetPosition(1, tipPos);
         axArrow.SetPosition(2, tipPos - f.forward * ArrowBack - f.right * ArrowSide);
         axArrow.enabled = true;
-        facingLabel.transform.position = tipPos + f.forward * 0.10f + Vector3.up * 0.03f;   // 화살촉 바로 앞 — 바닥에서 조금 띄운다
+        facingLabel.transform.position = tipPos + f.forward * 0.10f + Vector3.up * 0.06f;   // 화살촉 바로 앞 — 바닥에서 조금 띄운다(11-24 글자 2배 → 0.03 → 0.06 · 아래가 바닥에 묻히지 않게)
     }
 
     // ── 매 프레임 ───────────────────────────────────────────────────
