@@ -3155,8 +3155,9 @@ public class RomLineSession : MonoBehaviour
         {
             int tab = CurTab / 2;   // ★11-23: 각도기는 면 단위 — 지금 동작의 면(굴곡·신전 0 · 측굴 1 · 회전 2)
             if (confirmed[tab * 2] || confirmed[tab * 2 + 1] || results[CurTab * 2].valid) { want = tab; why = "지금 면에 확인한 동작 · 또는 지금 동작의 능동선(11-23)"; }
-            else if (lastConfirmedTab >= 0 && lastConfirmedTab != tab && !AnyPointInTab(tab)) { want = lastConfirmedTab; why = "방금 끝낸 면(새 면의 첫 점 전까지)"; }
-            else why = "확인한 동작 없음";
+            // ★11-24 사용자 «다른 면으로 넘기면 자동 비활성화 — 좌측굴까지 하고 우회전 왔는데 남아 있다» → «방금 끝낸 면을 새 면 첫 점 전까지 남기기»(11-16 · 확인하면 저절로 넘어가던 시절)를 뺐다.
+            //   같은 면(굴곡 ↔ 신전 · 우측굴 ↔ 좌측굴 · 우회전 ↔ 좌회전)은 위 줄로 그대로 남는다.
+            else why = "지금 면에 확인한 동작 없음(다른 면 각도기는 숨김 · 11-24)";
         }
         SetSpaceGaugeTab(want, why);
         if (want < 0) return;
