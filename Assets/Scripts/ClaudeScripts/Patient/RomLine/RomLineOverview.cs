@@ -106,6 +106,10 @@ public class RomLineOverview
     {
         // ★11-23 사용자 지시: A · B 맞바꿈 · 조작만 짧게 · 통상 용어
         string[] keys = { "트리거", "A", "B 길게 1초", "스틱 ◀▶", "스틱 ▲▼", null, "스틱 ◀▶", "트리거", "스틱 ▼" };
+        // 11-24 조작 아이콘(시안 V0.6) — 키 칸 = 아이콘 + 이름(이 쪽은 이름을 익히는 곳). 에셋이 없으면 위 글 그대로.
+        string[] iconKeys = { "trigger", "A", "B_hold", "stick_lr", "stick_ud", null, "stick_lr", "trigger", "stick_ud" };
+        string[] iconNames = { "트리거", "A", "B 길게", "스틱", "스틱", null, "스틱", "트리거", "스틱" };
+        bool useIcons = RomLineView.ControlIcons() != null;
         string[] desc = { "점 찍기", "되돌리기", "초기화", "탭 이동", "선택", null,
                           "페이지 이동", "체크 · 측정 시작", "나가기" };
         float y = 0.108f;
@@ -120,7 +124,7 @@ public class RomLineOverview
             }
             bool overview = i > 5;
             Q(pg, "키 " + i, -0.333f, y, 0.082f, 0.022f, overview ? CNavy : CBox3, 11);
-            T(pg, keys[i], 0.11f, overview ? CBlue : CTx, -0.333f, y, 0.082f, TextAlignmentOptions.Center, view.FontBold);
+            T(pg, useIcons ? "<sprite name=\"" + iconKeys[i] + "\" tint=1> " + iconNames[i] : keys[i], 0.11f, overview ? CBlue : CTx, -0.333f, y, 0.082f, TextAlignmentOptions.Center, view.FontBold);
             T(pg, desc[i], 0.13f, CTx, -0.283f + 0.13f, y, 0.26f, TextAlignmentOptions.Left, view.FontMedium);
             y -= 0.027f;   // 11-23: 줄이 하나 늘어(8줄) 간격을 좁혔다
         }
@@ -210,7 +214,7 @@ public class RomLineOverview
             sb.Append(cur ? "<color=#F2F3F5>●</color>" : ok ? "<color=#73E68C>●</color>" : "○").Append(' ');
         }
         sb.Append("  ◀▶ : 페이지 이동");
-        footMid.text = sb.ToString();
+        footMid.text = RomLineView.Iconize(sb.ToString());   // 11-24 «◀▶ : » → 아이콘(상태가 바뀔 때만)
 
         bool last = page == Pages - 1;
         if (startBack.gameObject.activeSelf != last) { startBack.gameObject.SetActive(last); startText.gameObject.SetActive(last); }
@@ -230,8 +234,8 @@ public class RomLineOverview
             pBoxEdge[k].GetComponent<Renderer>().material.color = c ? CGreen : exitCursor ? CBox3 : CBlue;
             pBoxFill[k].GetComponent<Renderer>().material.color = c ? CGreenBox : CBox;
             pSquare[k].GetComponent<Renderer>().material.color = c ? CGreen : CBox;
-            pCheckMain[k].text = c ? "체크했습니다" : "트리거 : 체크";
-            pCheckSub[k].text = c ? (last ? "트리거 : 측정 시작 · A : 해제" : "트리거 : 해제") : "환자에게 안내한 뒤 체크";
+            pCheckMain[k].text = c ? "체크했습니다" : RomLineView.Iconize("트리거 : 체크");
+            pCheckSub[k].text = RomLineView.Iconize(c ? (last ? "트리거 : 측정 시작 · A : 해제" : "트리거 : 해제") : "환자에게 안내한 뒤 체크");
             pChip[k].text = c ? ChipAfter[k] : ChipBefore[k];
             float cw = pChip[k].GetPreferredValues(pChip[k].text).x + 0.016f;
             float cx = 0.1975f - 0.355f * 0.5f + 0.008f + cw * 0.5f;
@@ -239,7 +243,7 @@ public class RomLineOverview
             SetCenterX(pChip[k].transform, cx, -1f);
             pChipBack[k].GetComponent<Renderer>().material.color = c ? CGreenBox : CRedBox;
             pChip[k].color = c ? CGreen : new Color(1f, 0.55f, 0.55f, 1f);
-            hintText.text = last ? "" : c ? "<color=#73E68C>▶ : 다음 페이지</color>" : "트리거 : 체크";
+            hintText.text = RomLineView.Iconize(last ? "" : c ? "<color=#73E68C>▶ : 다음 페이지</color>" : "트리거 : 체크");
             LoadFrames(k);
         }
         else hintText.text = "";
@@ -293,6 +297,10 @@ public class RomLineOverview
     {
         var t = view.MakeText(parent, text, size, align, order, face);
         t.color = c;
+        // 11-24 조작 아이콘(사용자 «적용» · 시안 V0.6) — 개요 글도 컨트롤러UI와 같은 스프라이트를 쓴다. 에셋이 없으면 글 그대로.
+        var icons = RomLineView.ControlIcons();
+        if (icons != null) t.spriteAsset = icons;
+        t.text = RomLineView.Iconize(text);
         t.rectTransform.sizeDelta = new Vector2(width, size * 0.2f);
         t.transform.localPosition = new Vector3(cx, cy, -0.001f * order);
         return t;

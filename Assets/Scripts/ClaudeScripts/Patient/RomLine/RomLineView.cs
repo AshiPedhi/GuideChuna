@@ -1170,7 +1170,7 @@ public class RomLineView
         { "트리거 : ", "trigger" }, { "A : ", "A" }, { "B : ", "B" },
     };
 
-    private static TMP_SpriteAsset ControlIcons()
+    internal static TMP_SpriteAsset ControlIcons()   // 11-24 개요(RomLineOverview)도 쓴다
     {
         if (!controlIconsTried)
         {
@@ -1183,7 +1183,7 @@ public class RomLineView
     }
 
     /// <summary>조작 키 글을 아이콘으로(글이 바뀔 때만 · 키가 없으면 할당 없음).</summary>
-    private static string Iconize(string s)
+    internal static string Iconize(string s)
     {
         if (string.IsNullOrEmpty(s) || ControlIcons() == null || s.IndexOf(" : ", System.StringComparison.Ordinal) < 0) return s;
         for (int i = 0; i < IconKeys.GetLength(0); i++)
