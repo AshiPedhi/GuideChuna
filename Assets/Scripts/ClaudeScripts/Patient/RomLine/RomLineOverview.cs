@@ -49,6 +49,9 @@ public class RomLineOverview
     private int shownFrame = -1, shownPage = -1;
     private bool shownChecked;
 
+    /// <summary>체크 그림(체크 후) 한 바퀴의 길이(초) — 11-24 체크 뒤 저절로 넘어가기의 기준(①② 15장 · ③ 24장 / 12fps).</summary>
+    public static float CheckAnimSeconds(int k) => AfterCount[k] / Fps;
+
     public bool Built => root != null;
     public bool Visible => root != null && root.gameObject.activeSelf;
 
@@ -105,13 +108,14 @@ public class RomLineOverview
     private void BuildControls(Transform pg)
     {
         // ★11-23 사용자 지시: A · B 맞바꿈 · 조작만 짧게 · 통상 용어
-        string[] keys = { "트리거", "A", "B 길게 1초", "스틱 ◀▶", "스틱 ▲▼", null, "스틱 ◀▶", "트리거", "스틱 ▼" };
+        // ★11-24 사용자 지시(간소화): 개요는 트리거 = 다음 · 체크만(◀▶ 쪽 넘기기 없앰)
+        string[] keys = { "트리거", "A", "B 길게 1초", "스틱 ◀▶", "스틱 ▲▼", null, "트리거", "스틱 ▼" };
         // 11-24 조작 아이콘(시안 V0.6) — 키 칸 = 아이콘 + 이름(이 쪽은 이름을 익히는 곳). 에셋이 없으면 위 글 그대로.
-        string[] iconKeys = { "trigger", "A", "B_hold", "stick_lr", "stick_ud", null, "stick_lr", "trigger", "stick_ud" };
-        string[] iconNames = { "트리거", "A", "B 길게", "스틱", "스틱", null, "스틱", "트리거", "스틱" };
+        string[] iconKeys = { "trigger", "A", "B_hold", "stick_lr", "stick_ud", null, "trigger", "stick_ud" };
+        string[] iconNames = { "트리거", "A", "B 길게", "스틱", "스틱", null, "트리거", "스틱" };
         bool useIcons = RomLineView.ControlIcons() != null;
         string[] desc = { "점 찍기", "되돌리기", "초기화", "탭 이동", "선택", null,
-                          "페이지 이동", "체크 · 측정 시작", "나가기" };
+                          "다음 · 체크", "나가기" };
         float y = 0.108f;
         for (int i = 0; i < keys.Length; i++)
         {
@@ -184,7 +188,7 @@ public class RomLineOverview
     /// 상태가 바뀔 때만 부른다. page 0~4 · check = 자세 셋의 체크 · checkTime = 체크한 때(전환 재생 시작) ·
     /// exitCursor = ▼ 나가기를 골랐다 · exitAsk = 나가기 확인 안내 · warn = 아래 주황 알림(없으면 "").
     /// </summary>
-    public void Render(int page, bool[] check, bool exitCursor, bool exitAsk, string warn)
+    public void Render(int page, bool[] check, bool exitCursor, bool exitAsk, string warn, bool narrating)
     {
         if (root == null) return;
         for (int p = 0; p < Pages; p++)
@@ -197,7 +201,7 @@ public class RomLineOverview
         subText.text = PageSub[page];
         float tw = titleText.GetPreferredValues(PageTitle[page]).x;
         SetLeft(subText, -0.352f + tw + 0.012f, 0.152f, 0.2f);
-        pillText.text = all ? "준비 완료 — 트리거로 측정 시작" : "측정 전 확인 — 조작 잠금";
+        pillText.text = all ? "준비 완료 — 측정을 시작합니다" : "측정 전 확인 — 조작 잠금";   // 11-24: 마지막 체크 뒤 저절로 시작
         pillText.color = all ? CGreen : CTx2;
         float pw = pillText.GetPreferredValues(pillText.text).x + 0.02f;
         SetCenterX(pillBack, 0.375f - pw * 0.5f, pw);
@@ -213,16 +217,12 @@ public class RomLineOverview
             bool cur = p == page, ok = p >= 2 && check[p - 2];
             sb.Append(cur ? "<color=#F2F3F5>●</color>" : ok ? "<color=#73E68C>●</color>" : "○").Append(' ');
         }
-        sb.Append("  ◀▶ : 페이지 이동");
-        footMid.text = RomLineView.Iconize(sb.ToString());   // 11-24 «◀▶ : » → 아이콘(상태가 바뀔 때만)
+        if (page < 2) sb.Append("  트리거 : 다음");   // 11-24: ◀▶ 쪽 넘기기 없앰 — 자세 쪽은 체크 칸이 안내한다
+        footMid.text = RomLineView.Iconize(sb.ToString());   // 11-24 «트리거 : » → 아이콘(상태가 바뀔 때만)
 
         bool last = page == Pages - 1;
-        if (startBack.gameObject.activeSelf != last) { startBack.gameObject.SetActive(last); startText.gameObject.SetActive(last); }
-        if (last)
-        {
-            startBack.GetComponent<Renderer>().material.color = all ? CTx : CBox;
-            startText.color = all ? Hex(0x101114) : CTx3;
-        }
+        // 11-24: «트리거 : 측정 시작» 버튼은 없앴다 — 마지막 체크 뒤 저절로 시작한다
+        if (startBack.gameObject.activeSelf) { startBack.gameObject.SetActive(false); startText.gameObject.SetActive(false); }
         exitBack.GetComponent<Renderer>().material.color = exitCursor ? CNavy : CBox;
         exitText.color = exitCursor ? CYellow : CTx2;
 
@@ -231,11 +231,13 @@ public class RomLineOverview
         {
             int k = page - 2;
             bool c = check[k];
-            pBoxEdge[k].GetComponent<Renderer>().material.color = c ? CGreen : exitCursor ? CBox3 : CBlue;
+            bool wait = !c && narrating;   // 11-24: 나레이션이 끝나야 체크를 받는다
+            pBoxEdge[k].GetComponent<Renderer>().material.color = c ? CGreen : exitCursor || wait ? CBox3 : CBlue;
             pBoxFill[k].GetComponent<Renderer>().material.color = c ? CGreenBox : CBox;
             pSquare[k].GetComponent<Renderer>().material.color = c ? CGreen : CBox;
-            pCheckMain[k].text = c ? "체크했습니다" : RomLineView.Iconize("트리거 : 체크");
-            pCheckSub[k].text = RomLineView.Iconize(c ? (last ? "트리거 : 측정 시작 · A : 해제" : "트리거 : 해제") : "환자에게 안내한 뒤 체크");
+            pCheckMain[k].text = c ? "체크했습니다" : wait ? "안내 음성을 듣는 중" : RomLineView.Iconize("트리거 : 체크");
+            pCheckSub[k].text = c ? (last ? "곧 측정을 시작합니다" : "곧 다음 쪽으로 넘어갑니다")
+                              : wait ? "음성이 끝나면 체크할 수 있습니다" : "환자에게 안내한 뒤 체크";
             pChip[k].text = c ? ChipAfter[k] : ChipBefore[k];
             float cw = pChip[k].GetPreferredValues(pChip[k].text).x + 0.016f;
             float cx = 0.1975f - 0.355f * 0.5f + 0.008f + cw * 0.5f;
@@ -243,7 +245,7 @@ public class RomLineOverview
             SetCenterX(pChip[k].transform, cx, -1f);
             pChipBack[k].GetComponent<Renderer>().material.color = c ? CGreenBox : CRedBox;
             pChip[k].color = c ? CGreen : new Color(1f, 0.55f, 0.55f, 1f);
-            hintText.text = RomLineView.Iconize(last ? "" : c ? "<color=#73E68C>▶ : 다음 페이지</color>" : "트리거 : 체크");
+            hintText.text = "";   // 11-24: 체크 칸 한 곳에서만 안내한다(«▶ : 다음 페이지» 없앰)
             LoadFrames(k);
         }
         else hintText.text = "";

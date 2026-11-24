@@ -473,7 +473,7 @@ public class RomLineSession : MonoBehaviour
         view.Tick(eye, tipShown, tipValid, tipPos, !home && (freeMode || (!confirmWait && !TabComplete(CurTab))));
         freeView.Tick(eye);
         spaceGauge.Tick(eye);
-        if (overviewOn) overview.Tick(Time.unscaledTime, ovSince);
+        if (overviewOn) { overview.Tick(Time.unscaledTime, ovSince); TickOverview(); }
         if (recenterAt >= 0f) FitPanelHeightAfterRecenter();
     }
 
@@ -1526,6 +1526,13 @@ public class RomLineSession : MonoBehaviour
     private string ovWarn = "";
     private float ovWarnUntil;
     private AudioSource narrSrc;      // 자세 쪽 나레이션 — 효과음(audioSrc)과 따로 둬서 쪽을 넘기면 끊는다
+    // ★11-24 사용자 지시(간소화): 개요는 «다음»만 있다 — 트리거 = 다음 쪽 · 자세 쪽은 트리거 = 체크(나레이션이 끝나야 받는다) →
+    //   체크 그림 재생(RomLineOverview.CheckAnimSeconds)이 끝나고 OverviewAdvanceDelay 뒤 저절로 다음 쪽 · 5쪽이면 저절로 측정 시작.
+    //   ◀▶ 쪽 넘기기 · 체크 해제 · 되돌리기는 없다.
+    private const float OverviewAdvanceDelay = 0.8f;
+    private float ovAdvanceAt = -1f;  // 체크 뒤 저절로 넘어갈 때(-1 = 없음)
+    private bool ovNarrWas;           // 나레이션이 끝난 순간을 잡아 표시를 바꾼다
+    private bool OverviewNarrating => narrSrc != null && narrSrc.isPlaying;
     private const string OverviewNarrationPath = "Narrations/Beginner/경추ROM측정/자세점검";   // 실측 나레이션은 초급에만 있다(CLAUDE.md «실측 난이도는 초급 고정»)
 
     private void OpenOverview(string why)
@@ -1537,6 +1544,7 @@ public class RomLineSession : MonoBehaviour
         ovExitAsk = false;
         ovWarn = "";
         ovSince = Time.unscaledTime;
+        ovAdvanceAt = -1f;
         home = true;
         menuAsk = false;
         ExitSettings("개요");
@@ -1549,6 +1557,7 @@ public class RomLineSession : MonoBehaviour
     private void CloseOverview(string why)
     {
         overviewOn = false;
+        ovAdvanceAt = -1f;
         view.SetGuideLock(false);
         ExitSettings("개요 닫힘");
         StopNarration();
@@ -1584,28 +1593,40 @@ public class RomLineSession : MonoBehaviour
             bool horizontal = Mathf.Abs(stick.x) > 0.7f && Mathf.Abs(stick.y) < 0.5f;
             if (vertical || horizontal) stickReady = false;
             if (vertical) MoveOverviewCursor(stick.y < 0f ? 1 : -1);
-            else if (horizontal) OverviewTurn(stick.x > 0f ? 1 : -1);
+            // ★11-24: ◀▶ 쪽 넘기기는 없앴다(다음은 트리거만)
             return;
         }
 
         if (triggerDown)
         {
             if (ovExitCursor) { ovExitAsk = true; Debug.Log("[선실측] 개요 — 나가기 확인 안내"); Play(sndPress); dirty = true; return; }
-            if (ovPage < 2) { OverviewWarn("◀▶ : 페이지 이동"); return; }
+            if (ovAdvanceAt >= 0f) return;                       // 체크 그림 재생 · 넘어가는 중 — 두 번 눌러 건너뛰지 않게
+            if (ovPage < 2) { OverviewTurn(1); return; }          // 조작법 · 포인팅 위치 = 트리거 : 다음
             int k = ovPage - 2;
-            bool last = ovPage == RomLineOverview.Pages - 1;
-            if (last && ovCheck[k] && AllOverviewChecked()) { StartFromOverview(); return; }
-            SetOverviewCheck(k, !ovCheck[k], "트리거");
+            if (ovCheck[k]) return;
+            if (OverviewNarrating) { OverviewWarn("안내 음성이 끝나면 체크"); return; }
+            SetOverviewCheck(k, true, "트리거");
+            ovAdvanceAt = Time.unscaledTime + RomLineOverview.CheckAnimSeconds(k) + OverviewAdvanceDelay;
+            Debug.Log($"[선실측] 개요 — {RomLineOverview.CheckAnimSeconds(k):F2}초 재생 + {OverviewAdvanceDelay:F1}초 뒤 {(ovPage == RomLineOverview.Pages - 1 ? "측정 시작" : "다음 쪽")}");
             return;
         }
-        if (bDown)
+        // ★11-24: 개요에서 A · B는 쓰지 않는다(되돌리기 · 해제 없음)
+    }
+
+    /// <summary>개요 매 프레임 — 나레이션이 끝난 순간 표시를 바꾸고, 체크 뒤 정한 때가 되면 저절로 넘어간다(할당 없음).</summary>
+    private void TickOverview()
+    {
+        bool narr = OverviewNarrating;
+        if (narr != ovNarrWas)
         {
-            // 자세 쪽의 B = 그 쪽 체크 해제(5쪽은 트리거가 «측정 시작»이라 해제는 B로)
-            if (ovPage >= 2 && ovCheck[ovPage - 2]) SetOverviewCheck(ovPage - 2, false, "B");
-            else OverviewWarn("체크 후 시작");
-            return;
+            ovNarrWas = narr;
+            if (!narr && ovPage >= 2) Debug.Log($"[선실측] 개요 — 나레이션 끝 · 트리거 받음(자세 {ovPage - 1})");
+            dirty = true;
         }
-        if (aAny) OverviewWarn("체크 후 시작");
+        if (ovAdvanceAt < 0f || ovExitAsk || Time.unscaledTime < ovAdvanceAt) return;
+        ovAdvanceAt = -1f;
+        if (ovPage == RomLineOverview.Pages - 1) { if (AllOverviewChecked()) StartFromOverview(); }
+        else OverviewTurn(1);
     }
 
     /// <summary>개요 커서 이동(0 개요 · 1 설정 · 2 나가기) — 설정에 오면 탭 줄이 설정 항목으로, 벗어나면 되돌린다.</summary>
@@ -1692,7 +1713,7 @@ public class RomLineSession : MonoBehaviour
     /// <summary>개요 중 표시 — 벽면 판(RomLineOverview) · 컨트롤러UI 안내 상자 · 탭 줄. 상태가 바뀔 때만 불린다.</summary>
     private void RefreshOverview()
     {
-        overview.Render(ovPage, ovCheck, ovExitCursor, ovExitAsk, ovWarn);
+        overview.Render(ovPage, ovCheck, ovExitCursor, ovExitAsk, ovWarn, OverviewNarrating);
         view.SetHomeMenu(-1, null, "", "", false);
         SetSpaceGaugeTab(-1, "개요");
         view.HideMeasure();
