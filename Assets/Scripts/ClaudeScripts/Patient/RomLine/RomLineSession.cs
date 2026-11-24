@@ -838,11 +838,11 @@ public class RomLineSession : MonoBehaviour
         if (stickPush && Mathf.Abs(stick.x) > 0.7f && Mathf.Abs(stick.y) < 0.5f)
         {
             stickReady = false;
-            // ★11-17 사용자 지시: 끝에서 순환 — 마지막 탭에서 → 첫 탭(≡ 홈) · 첫 탭에서 ← 마지막 탭(재는 중 잠금은 GoTab이 그대로 막는다)
+            // ★11-24 사용자 지시: 끝에서 순환 없앰 — 마지막 동작(좌회전)에서 ▶로 메뉴에 가지 않는다 · 메뉴에서 ◀로 마지막 동작에 가지 않는다
+            //   (11-17~11-23에는 양 끝에서 돌았다). 메뉴로는 첫 동작에서 ◀ · 다 재면 결과 창은 Done으로 저절로 뜬다.
             int nextTop = CurTop + (stick.x > 0f ? 1 : -1);
-            bool wrapTop = nextTop < 0 || nextTop > LastTop;
-            if (nextTop < 0) nextTop = LastTop; else if (nextTop > LastTop) nextTop = 0;
-            GoTab(nextTop, wrapTop ? "스틱 · 순환" : "스틱");   // 확인 안내 중의 좌우는 HandleHomeMenu가 먼저 받는다
+            if (nextTop < 0 || nextTop > LastTop) { Debug.Log($"[선실측] 탭 끝 — {(nextTop < 0 ? "메뉴에서 ◀" : "마지막 동작에서 ▶")} 받지 않음"); return; }
+            GoTab(nextTop, "스틱");   // 확인 안내 중의 좌우는 HandleHomeMenu가 먼저 받는다
             return;
         }
 
@@ -1446,9 +1446,10 @@ public class RomLineSession : MonoBehaviour
     {
         if (!Done) return false;
         LogSummary("끝");
-        GoHome("측정 끝");
         Play(sndDone);
-        return true;
+        // ★11-24 사용자 지시 «마지막 측정값에서 스틱 메뉴로 가는 기능 삭제»: 다 잰 뒤 스틱을 넘겨도 메뉴로 보내지 않는다 —
+        //   고른 탭으로 그대로 간다(결과 창은 Done으로 이미 떠 있다). 11-23까지는 GoHome("측정 끝")이었다.
+        return false;
     }
 
     // ── 다시 재기(11-23 사용자 지시) ── 저장된 탭을 A 길게로 초기화하면 그 동작의 기록을 여기에 보관한다.
