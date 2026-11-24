@@ -116,7 +116,7 @@ public class RomLineOverview
         string[] iconKeys = { "trigger", "A", "B_hold", "stick_lr", "stick_ud", null, "trigger", "stick_ud" };
         string[] iconNames = { "트리거", "A", "B 길게", "스틱", "스틱", null, "트리거", "스틱" };
         bool useIcons = RomLineView.ControlIcons() != null;
-        string[] desc = { "점 찍기", "되돌리기", "초기화", "탭 이동", "선택", null,
+        string[] desc = { "점 찍기", "되돌리기", "이 동작 다시 재기", "탭 이동", "선택", null,   // 11-24: B 길게 = 확인 창 뒤 지우고 다시 재기
                           "다음 · 체크", "나가기" };
         float y = 0.108f;
         for (int i = 0; i < keys.Length; i++)
