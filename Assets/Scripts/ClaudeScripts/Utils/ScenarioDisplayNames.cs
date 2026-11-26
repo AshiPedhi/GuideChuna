@@ -31,7 +31,8 @@ public static class ScenarioDisplayNames
         // ROM진단 — 09-07 지시 «경추ROM진단» → 11-13 사용자 «경추ROM진단을 XR-ROM경추로»
         // ★11-18 사용자: 11-13 «XR-ROM경추»는 이 내부 이름(=가상환자 VR 시나리오)에 걸려 VR 화면 · 로비 카드가 XR-ROM으로 보였다(뒤바뀜) → VR은 «VR-ROM경추».
         //   XR-ROM(선 실측 · RomLineScene)은 이 표를 안 쓴다(RomLineSession.MonitorTitle · mirror.html이 «XR-ROM경추»).
-        { "경추ROM측정", ("VR-ROM경추", "") },
+        // ★11-25 사용자 «카드 명칭 VR 경추ROM진단 · XR 경추ROM진단으로» — 로비 카드 글자는 씬(프리팹 인스턴스 값)에 있어 에디터에서 따로 바꾼다.
+        { "경추ROM측정", ("VR 경추ROM진단", "") },
     };
 
     public static bool Has(string internalName) => !string.IsNullOrEmpty(internalName) && Map.ContainsKey(internalName);
