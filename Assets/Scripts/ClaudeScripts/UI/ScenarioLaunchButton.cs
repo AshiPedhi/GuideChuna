@@ -68,24 +68,34 @@ public class ScenarioLaunchButton : MonoBehaviour
         //   팝업이 씬에 없으면 종전대로 — 실습 씬에서 모드를 고른다.
         // ★11-13 사용자 «다른 시나리오 진입처럼 양식 맞출 것» — XR-ROM(선 실측 · sceneOverride RomLineScene)도 실습 / 평가를 고른다.
         //   그래서 씬을 지정한 카드도 팝업을 띄운다(지금 씬 지정 카드는 그 하나뿐 · 옛 RomMarkerScene 카드는 11-13에 RomLineScene으로 바꿨다).
-        if (lobbyAuthUI != null && lobbyAuthUI.IsLoggedIn)
-        {
-            var popup = LobbyModePopup.Instance;
-            if (popup != null)
-            {
-                var card = GetComponent<LobbyItemCard>();
-                var photo = transform.Find("Content/Background/사진")?.GetComponent<UnityEngine.UI.Image>();   // 카드 사진 칸(10-27 분리)
-                var sub = transform.Find("Content/Background/Elements/Label (1)")?.GetComponent<TMPro.TMP_Text>();   // 카드 부제 = 기법명
-                popup.Show(scenarioIndex, card != null ? card.DisplayName : name, lobbyAuthUI, photo != null ? photo.sprite : null, sub != null ? sub.text : null, sceneOverride);
-                return;
-            }
-        }
+        if (TryShowPopup()) return;
 
         if (lobbyAuthUI != null)
             lobbyAuthUI.OnScenarioCardClicked(scenarioIndex, sceneOverride);   // 로그인 체크·팝업·인덱스저장·씬로드 = 브레인이 처리
         else
             ChunaLogger.LogError($"[ScenarioLaunchButton] 브레인 참조 없음! index={scenarioIndex}");
     }
+
+    /// <summary>
+    /// 로그인돼 있고 모드 팝업이 씬에 있으면 이 카드의 팝업을 연다(못 열면 false). 카드를 눌렀을 때와,
+    /// ★11-25 시나리오에서 로비로 돌아왔을 때(<see cref="LobbyReturn"/> · LobbyModePopup이 부른다) 같은 길을 탄다.
+    /// 꺼져 있는 카드(다른 탭)는 Awake가 아직 안 돌았을 수 있어 브레인을 여기서도 찾는다.
+    /// </summary>
+    public bool TryShowPopup()
+    {
+        if (lobbyAuthUI == null) lobbyAuthUI = FindFirstObjectByType<LobbyAuthUI_Complete>();
+        if (lobbyAuthUI == null || !lobbyAuthUI.IsLoggedIn) return false;
+        var popup = LobbyModePopup.Instance;
+        if (popup == null) return false;
+        var card = GetComponent<LobbyItemCard>();
+        var photo = transform.Find("Content/Background/사진")?.GetComponent<UnityEngine.UI.Image>();   // 카드 사진 칸(10-27 분리)
+        var sub = transform.Find("Content/Background/Elements/Label (1)")?.GetComponent<TMPro.TMP_Text>();   // 카드 부제 = 기법명
+        popup.Show(scenarioIndex, card != null ? card.DisplayName : name, lobbyAuthUI, photo != null ? photo.sprite : null, sub != null ? sub.text : null, sceneOverride);
+        return true;
+    }
+
+    /// <summary>이 카드가 그 진입(인덱스 + 지정 씬)의 카드인가 — 돌아올 때 다시 열 카드를 찾는 데 쓴다(런타임).</summary>
+    public bool Matches(int index, string scene) => scenarioIndex == index && (sceneOverride ?? "").Trim() == (scene ?? "").Trim();
 
 #if UNITY_EDITOR
     public int ScenarioIndex => scenarioIndex;

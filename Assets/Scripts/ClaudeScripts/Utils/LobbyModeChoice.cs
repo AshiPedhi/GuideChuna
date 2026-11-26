@@ -29,3 +29,28 @@ public static class LobbyModeChoice
 
     public static void Clear() => has = false;
 }
+
+/// <summary>
+/// ★2026-11-25 사용자 지시 «시나리오에서 나가면 방금 실행한 시나리오의 실습 · 평가 선택 메뉴가 켜진 상태로 돌아가게» (결과까지 보고 끝낸 경우도 같게 — «둘 다 일관되게»).
+/// 모드 팝업에서 진입할 때 그 카드(인덱스 + 지정 씬)를 적어 두고, 로비가 다시 뜨면 <see cref="LobbyModePopup"/>가 한 번 꺼내 그 카드의 팝업을 다시 연다.
+/// 정적이라 씬 전환을 건너 살아남고, 앱을 다시 켜면 비어 있다(첫 로비에서는 아무것도 안 연다).
+/// </summary>
+public static class LobbyReturn
+{
+    private static bool has;
+    private static int index;
+    private static string scene;
+
+    public static void Set(int scenarioIndex, string sceneOverride)
+    {
+        has = true; index = scenarioIndex; scene = sceneOverride ?? "";
+    }
+
+    public static bool TryConsume(out int scenarioIndex, out string sceneOverride)
+    {
+        scenarioIndex = index; sceneOverride = scene;
+        if (!has) return false;
+        has = false;
+        return true;
+    }
+}

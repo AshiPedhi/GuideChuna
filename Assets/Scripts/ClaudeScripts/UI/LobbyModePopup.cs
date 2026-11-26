@@ -55,6 +55,25 @@ public class LobbyModePopup : MonoBehaviour
 
     private void OnDestroy() { if (Instance == this) Instance = null; }
 
+    // ★11-25 사용자 지시: 시나리오에서 나가면(중간에 나감 · 결과까지 보고 끝냄 둘 다) 방금 한 시나리오의 이 팝업이 열린 채로 돌아온다.
+    //   로그인 복원이 끝나야 팝업을 열 수 있어(TryShowPopup이 IsLoggedIn을 본다) 잠시 기다린다 — 끝내 안 되면 조용히 그만둔다.
+    private System.Collections.IEnumerator Start()
+    {
+        if (!LobbyReturn.TryConsume(out int index, out string scene)) yield break;
+        ScenarioLaunchButton target = null;
+        foreach (var b in FindObjectsByType<ScenarioLaunchButton>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (b.Matches(index, scene)) { target = b; break; }
+        if (target == null) { Debug.LogWarning($"[LobbyModePopup] ★돌아옴 — 시나리오 {index} '{scene}' 카드를 못 찾아 팝업을 열지 않는다"); yield break; }
+        float until = Time.unscaledTime + 8f;
+        while (Time.unscaledTime < until)
+        {
+            if (target == null) yield break;
+            if (target.TryShowPopup()) { Debug.Log($"[LobbyModePopup] 돌아옴 — 방금 한 시나리오 {index} 팝업을 다시 열었다(카드 {target.name})"); yield break; }
+            yield return null;
+        }
+        Debug.LogWarning($"[LobbyModePopup] ★돌아옴 — 8초 안에 로그인 상태가 안 돼 팝업을 열지 못했다(시나리오 {index})");
+    }
+
     public void Show(int scenarioIndex, string title, LobbyAuthUI_Complete brain, Sprite photo = null, string subtitle = null, string sceneOverride = null)
     {
         pendingScene = sceneOverride;   // 11-13 XR-ROM 카드(RomLineScene)도 팝업을 거친다 — 고른 뒤 그 씬으로
@@ -87,6 +106,7 @@ public class LobbyModePopup : MonoBehaviour
         LobbyModeChoice.Set(mode, d);
         int index = pendingIndex;
         string scene = pendingScene;
+        LobbyReturn.Set(index, scene);   // 11-25: 로비로 돌아오면 이 카드의 팝업을 다시 연다
         Hide();
         auth.OnScenarioCardClicked(index, scene);
     }
