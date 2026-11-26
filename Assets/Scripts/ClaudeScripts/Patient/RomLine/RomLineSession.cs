@@ -219,9 +219,11 @@ public class RomLineSession : MonoBehaviour
     //   (11-17 오전판 = 항목 셋 · 커서 없음에서 시작 · 초기화 · 나가기 트리거 길게 → 오후 시안 V0.4로 바꿨다. 벽면 확인 창 resetAsk · calibAsk는 없앴다.)
     // ★11-17 시안 V0.4(사용자 결정 «추천대로»): 항목 넷 · 홈에 올 때마다 ROM 기본 선택(커서 없는 상태 없음) · 트리거 길게를 없애고
     //   초기화 · 설정(끝점 보정) · 나가기는 설명 상자 안 확인 안내(트리거 : 실행 · B : 취소)를 한 번 거친다. ROM은 바로 측정 탭으로.
-    private const int MenuRom = 0, MenuReset = 1, MenuSettings = 2, MenuExit = 3;
-    // ★11-24: 인스턴스 배열 — 숨김 관리자 설정을 열면 «화면 색» → «설정»으로 바뀐다(ToggleAdmin)
-    private readonly string[] MenuLabel = { "ROM", "전체 초기화", "화면 색", "나가기" };   // 11-23: «측정값 초기화» → «전체 초기화»(통상 용어)
+    // ★11-25 사용자 지시 «통상에는 ROM · 나가기만 · 화면 색도 히든으로 · 전체 초기화는 없애 · 히든 메뉴는 제일 하단»:
+    //   보통 = ROM · 나가기 둘 · 관리자(A + B 3초)면 맨 아래에 «설정»(화면 색 포함 전부). 전체 초기화 항목은 없앴다(MenuReset = 목록에 없는 번호 · ResetAll 함수는 남김).
+    private const int MenuRom = 0, MenuExit = 1, MenuSettings = 2, MenuReset = 99;
+    private static readonly string[] MenuLabelUser = { "ROM", "나가기" }, MenuLabelAdmin = { "ROM", "나가기", "설정" };
+    private string[] MenuLabel => adminOn ? MenuLabelAdmin : MenuLabelUser;
     // 설정 안의 항목(탭) — 지금은 끝점 보정 하나. 둘 이상이 되면 확인 안내 중 스틱 좌우가 이 탭을 옮긴다(위 탭 줄은 안 옮긴다 · 시안 ⑦).
     private static readonly string[] SettingsName = { "포인터 보정", "화면 색", "가림 거리", "각도기 크기", "축 다시 잡기" };   // 11-24: «축 다시 잡기»(종전 스틱 누름) 추가 — 순서는 id(settingsCur − 1) · 탭 줄 순서는 SettingsOrder   // 11-24: «각도기 크기»(공간 각도기 배율) 추가   // 11-23: «끝점 보정» → «포인터 보정»   // 11-23: «가림 거리»(폐색 상한) 추가   // 11-23: «화면 색»(컨트롤러UI 색 프리셋) 추가 — 설정 모드 탭 줄 순서(settingsCur − 1)
     private int menuCursor = MenuRom;
@@ -2723,11 +2725,11 @@ public class RomLineSession : MonoBehaviour
     private void ToggleAdmin()
     {
         adminOn = !adminOn;
-        MenuLabel[MenuSettings] = adminOn ? "설정" : "화면 색";
         Buzz(0.25f, 1f);
         Play(adminOn ? sndDone : sndUndo);
         Debug.Log($"[선실측] ★관리자 설정 {(adminOn ? "열림" : "닫힘")}(A + B {AdminHoldSeconds:F0}초) · 가림 거리 {OccChoices[occSaved]:F1}m · 각도기 {GaugeChoices[gaugeSaved]:0.##}배 · 포인터 {tipOffset * 1000f:F1}mm");
-        if (settingsMode) { ExitSettings("관리자 전환"); if (menuCursor == MenuSettings) EnterSettings("관리자 전환"); }
+        if (!adminOn) { ExitSettings("관리자 닫힘"); if (menuCursor >= MenuLabel.Length) menuCursor = MenuRom; }   // 11-25: 닫으면 «설정» 줄이 사라진다 — 커서는 ROM으로
+        else if (settingsMode) { ExitSettings("관리자 전환"); if (menuCursor == MenuSettings) EnterSettings("관리자 전환"); }
         dirty = true;
     }
     // ── 설정 › 각도기 크기(11-24 사용자 지시 «1.2 1.25 1.3 1.5배로 설정할 수 있게» · 1.0도 넣고 기본 1.2) ── 공간 각도기 반지름 = spaceGaugeRadius × 배율.
@@ -3020,7 +3022,7 @@ public class RomLineSession : MonoBehaviour
                      + MenuKey + "▶ : 들어가기" + MenuKeyEnd;   // 11-23: 커서만 와도 탭 줄이 설정 항목으로
             default:
                 return "로비로 돌아간다\n"
-                     + (AnyPointTaken() ? "잰 값은 기기에 남는다\n" : "")
+                     // 11-25 사용자 «잰 값은 기기에 남는다 — 불필요한 당연한 설명» → 뺐다
                      + MenuKey + "트리거 : 선택" + MenuKeyEnd;
         }
     }
