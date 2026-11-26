@@ -171,6 +171,41 @@ public class LobbyBrowser : MonoBehaviour
     {
         filterIsAll = tab.isAllTab;
         activeCategory = tab.category;
+        ApplyScrollGate();
+    }
+
+    // ★2026-11-25 사용자 지시 «스크롤이 전체 탭일 때만 되게 — 트리거로 선택할 때 흔들리면 스크롤 입력이 들어가 시나리오 진입이 안 된다»:
+    //   전체 탭이 아니면 목록의 ScrollRect를 끈다(끄기 전에 맨 위로 되돌린다). 탭이 있는 LobbyBrowser만 한다(탭 없는 것은 건드리지 않는다).
+    //   ScrollRect는 섹션의 부모에서 한 번 찾는다 — 직렬화 필드를 새로 만들지 않는다(씬 배선 불필요).
+    private ScrollRect listScroll;
+    private bool listScrollSearched;
+
+    private void ApplyScrollGate()
+    {
+        if (tabs == null || tabs.Length == 0) return;
+        if (!listScrollSearched)
+        {
+            listScrollSearched = true;
+            if (sections != null)
+                foreach (var s in sections)
+                    if (s != null && s.sectionRoot != null && (listScroll = s.sectionRoot.GetComponentInParent<ScrollRect>(true)) != null) break;
+            if (listScroll == null) Debug.LogWarning($"[LobbyBrowser] ★스크롤 제한 — 섹션 부모에서 ScrollRect를 못 찾았다({name}) · 스크롤은 종전대로");
+        }
+        if (listScroll == null) return;
+        if (!filterIsAll)
+        {
+            listScroll.StopMovement();
+            if (listScroll.content != null)
+            {
+                Vector2 p = listScroll.content.anchoredPosition;
+                listScroll.content.anchoredPosition = new Vector2(p.x, 0f);   // 맨 위(세로 스크롤 · 위 기준 콘텐츠)
+            }
+        }
+        if (listScroll.enabled != filterIsAll)
+        {
+            listScroll.enabled = filterIsAll;
+            Debug.Log($"[LobbyBrowser] 스크롤 {(filterIsAll ? "켬(전체 탭)" : "끔(전체 탭 아님)")} — {listScroll.name}");
+        }
     }
 
     private void SyncSearch()
