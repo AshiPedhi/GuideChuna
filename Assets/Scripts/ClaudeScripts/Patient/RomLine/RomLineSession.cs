@@ -826,14 +826,14 @@ public class RomLineSession : MonoBehaviour
             Buzz(0.12f, 0.8f);
             if (freeMode) { FreeClear(); return; }
             tabResetAsk = CurTab;
-            OpenAsk("이 탭 초기화 · " + GuidedTabName[CurTab]);
+            OpenAsk("측정값 초기화 · " + GuidedTabName[CurTab]);
             Play(sndPress);
             dirty = true;
             return;
         }
         if (aTap)
         {
-            if (!home) Deny("B 길게 : 다시 재기");
+            if (!home) Deny("B 길게 : 측정값 초기화");
             return;
         }
 
@@ -1072,10 +1072,10 @@ public class RomLineSession : MonoBehaviour
         if (freeMode) { FreeMark(pos, shake); return; }
         // ★10-13 사용자 지시: 확인은 트리거다 — 안내에 뜬 각을 보고 한 번 더 당기면 그때 결과표에 기록된다.
         // ★11-23 사용자 지시: 확인 트리거를 없앴다 — 스틱으로 다른 탭으로 넘어가면 저장된다(GoTab). 여기서 트리거는 안내만.
-        if (confirmWait) { Deny("측정 완료 · A : 마지막 직선 지우기"); return; }
+        if (confirmWait) { Deny("측정 완료 · A : 되돌리기"); return; }
         if (TabComplete(CurTab))
         {
-            Deny("B 길게 : 다시 재기");
+            Deny("B 길게 : 측정값 초기화");
             return;
         }
 
@@ -1323,7 +1323,7 @@ public class RomLineSession : MonoBehaviour
             // ★11-20 사용자 지시: 기록(확인 트리거)한 값은 B로 풀리지 않는다 — 본인이 보고 기록한 값이다. 지우려면 A 길게 : 이 탭 초기화(11-23).
             //   ★11-23 바로잡음: 58846f9e는 이 검사를 직선을 지우고 confirmed를 푼 <b>뒤</b>에 둬서 늘 통과했다(보호가 안 됐다) → 지우기 전으로.
             // ★11-23: 3직선 저장 뒤에도 이 탭에 있는 동안(confirmWait)은 되돌리기로 풀린다 · 탭을 넘긴 뒤(잠김)는 막는다
-            if (confirmed[MotionOf(g)] && !confirmWait) { Deny("B 길게 : 다시 재기"); return; }
+            if (confirmed[MotionOf(g)] && !confirmWait) { Deny("B 길게 : 측정값 초기화"); return; }
             if (confirmed[MotionOf(g)]) { Debug.Log($"[선실측] 저장 풀림 — {MotionName[MotionOf(g)]} 되돌리기(같은 탭)"); }
             int st = GroupStart(g);
             has[st] = has[st + 1] = false;
@@ -1341,7 +1341,7 @@ public class RomLineSession : MonoBehaviour
         dirty = true;
     }
 
-    private string LockText() => "B 길게 : 다시 재기";   // 11-23: 조작만
+    private string LockText() => "B 길게 : 측정값 초기화";   // 11-23: 조작만
 
     /// <summary>탭을 옮긴다 — top 0 홈 · 1 굴곡·신전 · 2 측굴 · 3 회전 · 4 자유 측정(10-14). 재는 중인 탭이 있으면 받지 않는다(false).</summary>
     private bool GoTab(int top, string why)
@@ -3134,8 +3134,8 @@ public class RomLineSession : MonoBehaviour
                 forMonitor = instruction = MenuBandLine(menuCursor, menuAsk);
                 guide = forMonitor;
                 if (guideNote.Length == 0)
-                    guideNote = Done ? "다시 재기 : 메뉴 › 전체 초기화"
-                                     : "▲▼ : 선택 · ◀▶ : 탭 이동 · Meta 길게 : 화면 위치";
+                    guideNote = Done ? "다시 재려면 탭에서 B 길게 : 측정값 초기화"
+                                     : "▲▼ : 선택 · ◀▶ : 탭 이동 · Meta 길게 : 화면 위치 맞춤";
             }
         }
         // ★10-14 사용자 정정: 여섯 동작을 다 잰 뒤에도 각 탭에서는 그 탭의 기록을 보인다 — 종전에는 «측정 완료» 한 줄로 덮였다(Done 분기가 아래 «다 잰 탭» 분기보다 앞이었다).
@@ -3148,7 +3148,7 @@ public class RomLineSession : MonoBehaviour
             forMonitor = instruction = $"{MotionName[cm]} 측정 완료 · 능동 {av} · 압박 {pv} / {dv} · 스틱 ◀▶ : 저장하고 다음 탭";
             // ★11-24 사용자 지시: «{동작} 측정 완료» 한 줄(흰 동작 이름 중복 없음 · 아이콘 없음) · 아랫줄 = 남은 버튼 기능만(탭 이동 스틱 안내 없앰)
             guide = $"<color=#73E68C>{MotionName[cm]} 측정 완료</color>\n능동 {av}\n압박 {pv} / {dv}";   // 안내는 폭이 좁다 — 줄을 나눈다
-            if (guideNote.Length == 0) guideNote = "A : 마지막 직선 지우기 · B 길게 : 다시 재기";
+            if (guideNote.Length == 0) guideNote = "A : 되돌리기 · B 길게 : 측정값 초기화";
             guideIcons = false;   // 11-24 사용자 지시: 측정 완료는 아이콘 없이   // 11-23: 3직선 때 이미 저장 · 탭을 넘기면 잠김
         }
         else if (TabComplete(tab))
@@ -3161,7 +3161,7 @@ public class RomLineSession : MonoBehaviour
             string la = results[tab * 2].valid ? results[tab * 2].angle.ToString("F1") + "°" : "—";
             string lp = results[tab * 2 + 1].valid ? results[tab * 2 + 1].angle.ToString("F1") + "°" : "—";
             guide = "<color=#73E68C>" + GuidedTabName[tab] + " 측정 완료</color>\n능동 " + la + "\n압박 " + lp + " / " + DiffText(tab);
-            if (guideNote.Length == 0) guideNote = "B 길게 : 다시 재기";
+            if (guideNote.Length == 0) guideNote = "B 길게 : 측정값 초기화";
             guideIcons = false;   // 11-24 사용자 지시: 측정 완료는 아이콘 없이
         }
         else
@@ -3174,7 +3174,7 @@ public class RomLineSession : MonoBehaviour
             guide += $"\n<color=#FFF233>{PointName[(int)p]}</color>을 찍으세요";
             forMonitor = instruction + $"  ({PointName[(int)p]} · {SizeOf(group)}점 중 {index + 1}번째)";   // 모니터에는 찍을 점도 남긴다
             // ★11-23 사용자 결정: 압박을 재는 동안 능동 값은 안 보인다(압박이 능동 값에 끌리지 않게) — 아랫줄 = 조작만
-            if (guideNote.Length == 0) guideNote = "트리거 : 점 찍기 · A : 방금 찍은 것 지우기";
+            if (guideNote.Length == 0) guideNote = "트리거 : 점 찍기 · A : 되돌리기";
         }
         if (tabResetAsk >= 0 && !home)
         {
