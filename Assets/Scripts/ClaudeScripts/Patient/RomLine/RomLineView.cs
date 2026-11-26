@@ -1162,6 +1162,8 @@ public class RomLineView
     //   관제 화면 · 로그 · 벽면 글에는 바꾸지 않는다(글 그대로). 에셋이 없으면 글 그대로.
     private static TMP_SpriteAsset controlIcons;
     private static bool controlIconsTried;
+    /// <summary>조작 아이콘 스위치 — 11-25 끔(사용자 지시). 켜면 컨트롤러UI · 메뉴 설명 · 개요 글의 조작 키가 다시 아이콘이 된다.</summary>
+    private static readonly bool UseControlIcons = false;
     private static readonly string[,] IconKeys =
     {
         { "B 길게 : ", "B_hold" }, { "Meta 길게 : ", "meta_hold" },
@@ -1185,6 +1187,9 @@ public class RomLineView
     /// <summary>조작 키 글을 아이콘으로(글이 바뀔 때만 · 키가 없으면 할당 없음).</summary>
     internal static string Iconize(string s)
     {
+        // ★11-25 사용자 지시 «아이콘 싹 빼라니까 컨트롤러UI랑 체크리스트에 다 남아 있네»: 조작 아이콘을 전부 끈다 — 글(«트리거 : 체크») 그대로.
+        //   11-24엔 «아이콘 없이»를 측정 완료 상태만으로 좁게 읽었다(482b5048). 스프라이트 · 표는 지우지 않고 스위치만 내린다.
+        if (!UseControlIcons) return s;
         if (string.IsNullOrEmpty(s) || ControlIcons() == null || s.IndexOf(" : ", System.StringComparison.Ordinal) < 0) return s;
         for (int i = 0; i < IconKeys.GetLength(0); i++)
         {
