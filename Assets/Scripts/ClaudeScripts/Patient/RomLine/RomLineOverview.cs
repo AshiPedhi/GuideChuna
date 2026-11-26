@@ -85,7 +85,7 @@ public class RomLineOverview
         // 바닥 — 체크 진행 · 쪽 표시 · 측정 시작 · 나가기
         footLeft = T(root, "", 0.105f, CTx2, -0.375f + 0.06f, -0.166f, 0.12f, TextAlignmentOptions.Left, view.FontMedium);
         for (int i = 0; i < 3; i++) bars[i] = Q(root, "진행 " + i, -0.235f + i * 0.022f, -0.166f, 0.018f, 0.004f, CBox3, 11);
-        footMid = T(root, "", 0.105f, CTx2, 0f, -0.166f, 0.3f, TextAlignmentOptions.Center, view.FontMedium);
+        footMid = T(root, "", 0.13f, CTx2, 0f, -0.166f, 0.4f, TextAlignmentOptions.Center, view.FontMedium);   // 11-25: 0.105 → 0.13(트리거 안내가 눈에 띄게)
         startBack = Q(root, "측정 시작", 0.235f, -0.166f, 0.115f, 0.024f, CBox, 11);
         startText = T(root, "트리거 : 측정 시작", 0.11f, CTx3, 0.235f, -0.166f, 0.115f, TextAlignmentOptions.Center, view.FontBold);
         exitBack = Q(root, "나가기", 0.34f, -0.166f, 0.07f, 0.024f, CBox, 11);
@@ -109,41 +109,49 @@ public class RomLineOverview
 
     private void BuildControls(Transform pg)
     {
-        // ★11-24 사용자 지시(시안 D:/CoCoChuna_XR-ROM_개요_조작법_시안_V0.2_20261124): 옆 표 삭제(그림과 중복) · 그림을 쪽 가운데 크게 ·
-        //   그림 속 글은 지웠다(controller.png = 지시선 · 점만) — 버튼 설명은 여기서 얹는다(조작이 바뀌면 이 표 하나만 고친다) ·
-        //   «개요에서는» 따로 적지 않고 버튼마다 설명 하나로 통일.
-        const float ImgH = 0.25f, ImgCy = -0.001f;           // 그림 1024 × 691 px
-        const float Mpp = ImgH / 691f;                       // 그림 1px = m
-        const float ImgL = -1024f * Mpp * 0.5f, ImgT = ImgCy + ImgH * 0.5f;
-        // ★11-24 기기 캡처: 이 PNG는 가져오기 설정(nPOTScale ToNearest)으로 1024 × 512가 돼 tex 비율(2.0)로 그리면 1.35배 넓어져 글이 지시선에서 벗어났다 → 원본 비율로
-        Img(pg, "RomLine/Overview/controller", 0f, ImgCy, 1024f * Mpp, ImgH, 1024f / 691f);
+        // ★11-25 사용자 지시 «두 사진 거리 좀 띄워 · 양옆에 하나씩 크게 · 버튼 명칭은 기능으로(측정값 초기화) · 부연 설명은 문장으로 · 그립 설명은 빼»:
+        //   그림을 둘로 잘랐다(controller_face 457 × 605 · controller_side 360 × 275 — controller.png에서 자르고 그립 지시선을 지운 것) ·
+        //   왼쪽 = 버튼면(1.14배) · 오른쪽 = 옆모습(1.6배) · 가운데는 버튼면 오른쪽 설명 자리. 지시선 · 점은 그림에, 글은 여기서 얹는다.
+        //   ★조작 이름은 컨트롤러UI 안내(RomLineSession)와 같은 말로 — 측정값 초기화 · 되돌리기 · 탭 이동 · 선택 · 화면 위치 맞춤 · 점 찍기.
+        const float FaceH = 0.25f, FaceMpp = FaceH / 605f, FaceW = 457f * FaceMpp;   // 버튼면 1px = m
+        const float FaceL = -0.215f, FaceT = 0.122f;
+        Img(pg, "RomLine/Overview/controller_face", FaceL + FaceW * 0.5f, FaceT - FaceH * 0.5f, FaceW, FaceH, 457f / 605f);
+        const float SideW = 0.21f, SideMpp = SideW / 360f, SideH = 275f * SideMpp;   // 옆모습 1px = m
+        const float SideL = 0.165f, SideT = 0.045f;
+        Img(pg, "RomLine/Overview/controller_side", SideL + SideW * 0.5f, SideT - SideH * 0.5f, SideW, SideH, 360f / 275f);
         // (그림 px x, y = 지시선 끝) · 정렬 · 이름 · 설명
-        Label(pg, ImgL + 605f * Mpp, ImgT - 70f * Mpp, 'l', "스틱", "◀▶ 탭 이동 · ▲▼ 선택");
-        Label(pg, ImgL + 605f * Mpp, ImgT - 212f * Mpp, 'l', "Meta 버튼 길게", "화면 위치 맞춤");
-        Label(pg, ImgL + 163f * Mpp, ImgT - 170f * Mpp, 'r', "B 길게 1초", "이 동작 다시 재기");
-        Label(pg, ImgL + 163f * Mpp, ImgT - 278f * Mpp, 'r', "A", "되돌리기");
-        Label(pg, ImgL + 640f * Mpp, ImgT - 592f * Mpp, 'c', "트리거", "점 찍기 · 체크 · 실행");
-        Label(pg, ImgL + 940f * Mpp, ImgT - 592f * Mpp, 'c', "그립", "쓰지 않음");
-        T(pg, "오른쪽 컨트롤러 · 버튼면", 0.085f, CTx3, ImgL + 380f * Mpp, ImgT - 668f * Mpp, 0.15f, TextAlignmentOptions.Center, view.FontMedium);
-        T(pg, "안쪽 옆모습", 0.085f, CTx3, ImgL + 772f * Mpp, ImgT - 296f * Mpp, 0.15f, TextAlignmentOptions.Center, view.FontMedium);
+        Label(pg, FaceL + 450f * FaceMpp, FaceT - 50f * FaceMpp, 'l', "스틱 · 이동 · 선택", "◀▶ 좌우로 밀어 상단 탭 이동\n▲▼ 위아래로 밀어 메뉴 항목 선택");   // ★11-25 사용자 전달 «조작키 - 기능 : 조작방법 / 상세»를 참조해 다듬은 글(제목 = 키 · 기능 · 아래 = 어떻게 누르면 무엇이 되나)
+        Label(pg, FaceL + 450f * FaceMpp, FaceT - 192f * FaceMpp, 'l', "메타 로고 · 화면 위치 맞춤", "원하는 쪽을 바라보고 길게 누르면\n화면이 바라보는 쪽으로 옮겨짐");
+        Label(pg, FaceL + 8f * FaceMpp, FaceT - 150f * FaceMpp, 'r', "B · 측정값 초기화", "1초간 길게 누르면 현재 탭의\n측정값을 지우고 다시 측정");
+        Label(pg, FaceL + 8f * FaceMpp, FaceT - 258f * FaceMpp, 'R', "A · 되돌리기", "누를 때마다 직전에 찍은\n점 · 측정선을 하나씩 취소");
+        Label(pg, SideL + 40f * SideMpp, SideT - 267f * SideMpp, 'c', "트리거 · 점 찍기 · 실행", "당겨서 측정할 점 찍기\n메뉴에서는 선택한 항목 실행");
+        T(pg, "오른쪽 컨트롤러 · 버튼면", 0.085f, CTx3, FaceL + FaceW * 0.5f, FaceT - FaceH - 0.01f, 0.15f, TextAlignmentOptions.Center, view.FontMedium);
+        T(pg, "안쪽 옆모습", 0.085f, CTx3, SideL + SideW * 0.62f, SideT + 0.008f, 0.15f, TextAlignmentOptions.Center, view.FontMedium);
     }
 
-    /// <summary>조작법 그림의 버튼 설명 — (x, y) = 지시선 끝. 'l' 오른쪽으로 · 'r' 왼쪽으로(이름 위 · 설명 아래가 선을 사이에 둔다) · 'c' 선 아래 가운데.</summary>
+    /// <summary>
+    /// 조작법 그림의 버튼 설명 — (x, y) = 지시선 끝. 'l' 오른쪽으로 · 'r' 왼쪽으로(이름은 선 위 · 설명은 선 아래) ·
+    /// 'R' 왼쪽으로 · 이름 · 설명 모두 선 아래(위 설명과 겹치지 않게) · 'c' 선 아래 가운데. 설명은 여러 줄(\n)을 받는다 — 윗줄 기준으로 내려 쓴다.
+    /// </summary>
     private void Label(Transform pg, float x, float y, char align, string name, string desc)
     {
-        const float W = 0.2f, Gap = 0.004f;
+        const float W = 0.2f, Gap = 0.004f, NameSize = 0.15f, DescSize = 0.105f, DescBox = 0.04f;
         Color cDesc = new Color(0.66f, 0.78f, 0.91f, 1f);
-        if (align == 'c')
+        float cx, nameY;
+        TextAlignmentOptions an, ad;
+        if (align == 'c') { cx = x; nameY = y - 0.012f; an = TextAlignmentOptions.Center; ad = TextAlignmentOptions.Top; }
+        else
         {
-            T(pg, name, 0.17f, CTx, x, y - 0.012f, W, TextAlignmentOptions.Center, view.FontBold);
-            T(pg, desc, 0.13f, cDesc, x, y - 0.029f, W, TextAlignmentOptions.Center, view.FontMedium);
-            return;
+            bool left = align == 'l';
+            cx = left ? x + Gap + W * 0.5f : x - Gap - W * 0.5f;
+            nameY = align == 'R' ? y - 0.011f : y + 0.0105f;
+            an = left ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
+            ad = left ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.TopRight;
         }
-        bool left = align == 'l';
-        float cx = left ? x + Gap + W * 0.5f : x - Gap - W * 0.5f;
-        var a = left ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
-        T(pg, name, 0.17f, CTx, cx, y + 0.0115f, W, a, view.FontBold);
-        T(pg, desc, 0.13f, cDesc, cx, y - 0.007f, W, a, view.FontMedium);
+        T(pg, name, NameSize, CTx, cx, nameY, W, an, view.FontBold);
+        float descTop = nameY - 0.0115f;   // 이름 아래
+        var d = T(pg, desc, DescSize, cDesc, cx, descTop - DescBox * 0.5f, W, ad, view.FontMedium);
+        d.rectTransform.sizeDelta = new Vector2(W, DescBox);
     }
 
     private void BuildPoints(Transform pg)
@@ -211,7 +219,7 @@ public class RomLineOverview
         subText.text = PageSub[page];
         float tw = titleText.GetPreferredValues(PageTitle[page]).x;
         SetLeft(subText, -0.352f + tw + 0.012f, 0.152f, 0.2f);
-        pillText.text = all ? "준비 완료 — 측정을 시작합니다" : "측정 전 확인 — 조작 잠금";   // 11-24: 마지막 체크 뒤 저절로 시작
+        pillText.text = all ? "준비 완료 — 메뉴로 넘어갑니다" : "측정 전 확인 — 조작 잠금";   // 11-24: 마지막 체크 뒤 저절로 시작
         pillText.color = all ? CGreen : CTx2;
         float pw = pillText.GetPreferredValues(pillText.text).x + 0.02f;
         SetCenterX(pillBack, 0.375f - pw * 0.5f, pw);
@@ -228,6 +236,13 @@ public class RomLineOverview
             bool cur = p == page, ok = p >= 2 && check[p - 2];
             sb.Append(cur ? "<color=#F2F3F5>●</color>" : ok ? "<color=#73E68C>●</color>" : "○").Append(' ');
         }
+        // ★11-25 사용자 «페이지 넘기는 조작 설명을 없앴더니 눈에 잘 안 보인다 — 동그라미 있는 곳에 트리거로 넘기는 안내»:
+        //   동그라미 옆에 지금 트리거가 하는 일을 노랗게 — 1 · 2쪽 «다음 페이지» · 자세 쪽 «체크»(음성 중 · 체크 뒤에는 저절로 넘어가므로 그 말로).
+        bool posture = page >= 2, chk = posture && check[page - 2];
+        sb.Append("   ").Append(!posture ? "<color=#FFF233>트리거 : 다음 페이지</color>"
+                                 : chk ? "<color=#73E68C>곧 넘어갑니다</color>"
+                                 : narrating ? "안내 음성이 끝나면 트리거 : 체크"
+                                 : "<color=#FFF233>트리거 : 체크</color>");
         footMid.text = RomLineView.Iconize(sb.ToString());   // 11-24 «트리거 : » → 아이콘(상태가 바뀔 때만)
 
         bool last = page == Pages - 1;
@@ -244,7 +259,7 @@ public class RomLineOverview
             pBoxFill[k].GetComponent<Renderer>().material.color = c ? CGreenBox : CBox;
             pSquare[k].GetComponent<Renderer>().material.color = c ? CGreen : CBox;
             pCheckMain[k].text = c ? "체크했습니다" : wait ? "안내 음성을 듣는 중" : RomLineView.Iconize("트리거 : 체크");
-            pCheckSub[k].text = c ? (last ? "곧 측정을 시작합니다" : "곧 다음 쪽으로 넘어갑니다")
+            pCheckSub[k].text = c ? (last ? "곧 메뉴로 넘어갑니다" : "곧 다음 쪽으로 넘어갑니다")
                               : wait ? "음성이 끝나면 체크할 수 있습니다" : "환자에게 안내한 뒤 체크";
             pChip[k].text = c ? ChipAfter[k] : ChipBefore[k];
             float cw = pChip[k].GetPreferredValues(pChip[k].text).x + 0.016f;

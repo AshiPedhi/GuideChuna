@@ -1705,9 +1705,13 @@ public class RomLineSession : MonoBehaviour
         measureStartAt = Time.realtimeSinceStartup;
         CloseOverview("측정 시작");
         Play(sndDone);
-        home = false;
+        // ★11-25 사용자 지시 «마지막 체크 뒤 바로 굴곡 말고 컨트롤러UI 메뉴의 ROM이 선택된 상태로»: 측정 탭으로 바로 들어가지 않고 메뉴에 머문다(ROM에 커서) —
+        //   거기서 트리거(ROM)나 스틱으로 측정 탭에 들어간다. 11-24까지는 Resume(RomEntryTab())로 굴곡(이어 잴 탭)에 바로 들어갔다.
         SetFreeMode(false);
-        Resume(RomEntryTab(), "개요 → 측정 시작");
+        home = true;
+        noteText = "";
+        ResetMenu("개요 끝");
+        Debug.Log($"[선실측] 개요 → 메뉴(ROM 선택) · 이어 잴 탭 {GuidedTabName[RomEntryTab()]}");
     }
 
     private void PlayNarration(int k)
