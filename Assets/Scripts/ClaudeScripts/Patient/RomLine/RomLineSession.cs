@@ -150,8 +150,8 @@ public class RomLineSession : MonoBehaviour
     [SerializeField] private float spaceGaugeDistance = 0.25f;
     [Tooltip("공간 각도기의 반지름(m). 11-18 사용자 «좀 작다» → 0.15에서 0.25로.")]
     [SerializeField] private float spaceGaugeRadius = 0.25f;
-    [Tooltip("회전(수평면) 각도기만 꼭짓점(머리) 높이에서 위로 띄우는 만큼(m) — 음수면 아래. 11-18 사용자 «위에 떠서 고개를 들어야 본다» → +0.10에서 −0.10으로(내려다보게).")]
-    [SerializeField] private float spaceGaugeRotationRise = -0.10f;
+    [Tooltip("회전(수평면) 각도기만 꼭짓점(머리) 높이에서 위로 띄우는 만큼(m) — 음수면 아래. 11-18 사용자 «위에 떠서 고개를 들어야 본다» → +0.10에서 −0.10으로(내려다보게). 11-25 사용자 «조금만 내려 줄래 · 생각보다 꽤 많이 내려야 할 것 같다» → −0.25(찍은 점 높이 = 눈썹 언저리에서 25cm 아래 · 어깨 위쯤 — 계산 · 기기 미확인).")]
+    [SerializeField] private float spaceGaugeRotationRise = -0.25f;
 
     [Header("=== 기타 ===")]
     [SerializeField] private float soundVolume = 1f;
@@ -2736,11 +2736,14 @@ public class RomLineSession : MonoBehaviour
     }
     // ── 설정 › 각도기 크기(11-24 사용자 지시 «1.2 1.25 1.3 1.5배로 설정할 수 있게» · 1.0도 넣고 기본 1.2) ── 공간 각도기 반지름 = spaceGaugeRadius × 배율.
     //   메뉴(설정) 화면에선 공간 각도기가 숨어 있어 미리 보기는 안 보인다 — 정하고 측정으로 돌아가면 그 크기로 다시 그린다.
-    private static readonly float[] GaugeChoices = { 1.0f, 1.2f, 1.25f, 1.3f, 1.5f };
-    private const int GaugeDefault = 1;   // 1.2배
-    private const string GaugeKey = "RomLine.SpaceGaugeScale";
+    // ★11-25 사용자 지시 «각도기 2배도 · 1.2 1.5 2 배율 이렇게»: 고를 값 = 1.2 / 1.5 / 2.0(기본 1.2). 저장값이 «몇 번째»라 값 목록이 바뀌면 옛 번호가 다른 배율이 된다 → 키를 새로(옛 저장은 버리고 기본 1.2부터).
+    private static readonly float[] GaugeChoices = { 1.2f, 1.5f, 2.0f };
+    private const int GaugeDefault = 1;   // 1.5배 — 11-25 사용자 «디폴트 1.5로»(종전 1.2배) · 기기에 저장한 값이 있으면 그 값이 먼저다
+    private const string GaugeKey = "RomLine.SpaceGaugeScale.v2";
     private int gaugeSaved = GaugeDefault, gaugePickIdx = GaugeDefault;
-    private float SpaceGaugeRadiusNow => spaceGaugeRadius * GaugeChoices[gaugeSaved];
+    /// <summary>11-25 사용자 지시 «설정 창에서 같이 보이게 · 실시간으로 확인하고 수정» — 설정 › 각도기 크기 탭에 있는 동안은 잰 면의 공간 각도기를 고르는 배율로 띄운다.</summary>
+    private bool GaugePreview => home && settingsMode && settingsCur == SetGauge;
+    private float SpaceGaugeRadiusNow => spaceGaugeRadius * GaugeChoices[GaugePreview ? gaugePickIdx : gaugeSaved];
     // ── 설정 › 가림 거리(11-23 사용자 지시) ── 이 거리 안의 현실 물체(환자 · 손)만 벽면UI를 가린다. 더 먼 방 벽 · 가구는 무시. 기기에 저장.
     private static readonly float[] OccChoices = { 1.0f, 1.5f, 1.8f, 2.5f };
     private const string OccKey = "RomLine.OccMaxDistance";
@@ -2967,7 +2970,7 @@ public class RomLineSession : MonoBehaviour
                 else gb.Append(v);
                 if (i == gaugeSaved) gb.Append("(현재)");
             }
-            gb.Append("\n환자 옆 공간 각도기의 크기 · 측정으로 돌아가면 보입니다</size>");
+            gb.Append(spaceGaugeTab >= 0 ? "\n고르는 대로 환자 옆 각도기가 바뀝니다</size>" : "\n동작을 하나 잰 뒤에 오면 각도기가 같이 보입니다</size>");   // 11-25 미리 보기
             guide = gb.ToString();
             note = MenuKey + "▲▼ : 선택 · 트리거 : 확인" + MenuKeyEnd;
             band = "설정 · 각도기 크기 — ▲▼ : 선택 · 트리거 : 확인";
@@ -3288,7 +3291,18 @@ public class RomLineSession : MonoBehaviour
     {
         int want = -1;
         string why = "";
-        if (home) why = "홈";
+        if (GaugePreview)
+        {
+            // 11-25 미리 보기 — 마지막에 있던 면부터, 확인한 동작이 있는 면을 찾는다(없으면 띄울 것이 없다)
+            int t0 = Mathf.Clamp(CurTab, 0, MotionCount - 1) / 2;
+            for (int i = 0; i < 3 && want < 0; i++)
+            {
+                int t = (t0 + i) % 3;
+                if ((confirmed[t * 2] && results[t * 4].valid) || (confirmed[t * 2 + 1] && results[t * 4 + 2].valid)) want = t;
+            }
+            why = want >= 0 ? "설정 › 각도기 크기 미리 보기" : "미리 보기 — 확인한 동작 없음";
+        }
+        else if (home) why = "홈";
         // ★11-18 사용자 «평가에서도 각도는 보였으면» — 평가 중 숨김(11-16)을 뺐다. 각도기는 지금 잰 값만 그린다(실습 값은 종전대로 6동작 뒤 결과 창에서만).
         else
         {
