@@ -411,7 +411,7 @@ public class RomLineSession : MonoBehaviour
         view.SetIdleTitle("경추 ROM 진단 " + (evalMode ? "평가" : "실습"));   // ★11-24 사용자 지시: «XR-ROM 경추 실습» → «경추 ROM 진단 실습» · 평가는 «경추 ROM 진단 평가»   // ★11-23 사용자 지시: 측정값 판 위 타이틀
         // ★11-23 사용자 지시: 원점 초기화(Meta 버튼 길게) 때마다 전면UI 높이를 지금 눈높이로 — 늘 켬
         if (OVRManager.display != null) { OVRManager.display.RecenteredPose += OnRecentered; recenterHooked = true; }
-        OpenOverview("시작");        // ★11-23 사용자 지시: 측정 전에 개요(조작법 · 포인팅 위치 · 자세정렬 체크)를 거친다 — 실습 · 평가 둘 다
+        OpenOverview("시작");        // ★11-23 사용자 지시: 측정 전에 개요를 거친다 · ★11-30 개편: 실습 = 실습 안내 → 위치정렬 → 자세정렬 · 평가 = 평가 안내 한 쪽(위 recenterHooked · 358줄 hasBase가 먼저 정해져야 한다)
 
         if (monitorPort > 0)
         {
@@ -481,7 +481,14 @@ public class RomLineSession : MonoBehaviour
 
     private bool recenterHooked;
     private float recenterAt = -1f;
-    private void OnRecentered() { recenterAt = Time.unscaledTime; }   // 추적이 자리 잡을 틈을 두고 Update에서 맞춘다
+    private void OnRecentered()   // 추적이 자리 잡을 틈을 두고 Update에서 맞춘다
+    {
+        recenterAt = Time.unscaledTime;
+        // ★11-30 개요 위치정렬 쪽 — 이 신호를 받아야만 다음 쪽으로 넘어간다(TickOverview가 처리)
+        bool alignWait = overviewOn && OvKind == RomLineOverview.KindAlign && !ovAligned;
+        if (alignWait) ovRecenterSeen = true;
+        Debug.Log($"[선실측] 원점 초기화 신호(RecenteredPose) — 개요 {(overviewOn ? "«" + RomLineOverview.KindName[OvKind] + "» 쪽" : "아님")}{(alignWait ? " · 위치정렬 신호로 받음" : "")}");
+    }
 
     /// <summary>원점 초기화 0.3초 뒤 — 판 높이만 지금 눈높이로(자리 · 방향은 그대로). 눈높이가 말이 안 되면(1.0~2.1m 밖) 그대로 둔다.</summary>
     private void FitPanelHeightAfterRecenter()
@@ -1348,7 +1355,7 @@ public class RomLineSession : MonoBehaviour
     /// <summary>탭을 옮긴다 — top 0 홈 · 1 굴곡·신전 · 2 측굴 · 3 회전 · 4 자유 측정(10-14). 재는 중인 탭이 있으면 받지 않는다(false).</summary>
     private bool GoTab(int top, string why)
     {
-        if (overviewOn) { Deny("체크 후 시작"); return false; }   // 11-23: 개요 중엔 탭 이동 잠금(관제 탭 누름 포함)
+        if (overviewOn) { Deny("안내 확인 후 시작"); return false; }   // 11-23: 개요 중엔 탭 이동 잠금(관제 탭 누름 포함)
         tabResetAsk = -1;   // 11-24: 관제 탭 누름 등으로 탭이 바뀌면 이 탭 초기화 확인 창은 닫는다
         ExitSettings("탭 이동");   // 11-23: 관제 탭 누름 등으로 설정 모드에서 측정 탭으로 가면 탭 줄을 되돌린다
         if (top == CurTop) return true;
@@ -1533,35 +1540,47 @@ public class RomLineSession : MonoBehaviour
     }
 
     // ── 측정 전 개요(11-23 사용자 지시 · 시안 D:/CoCoChuna_XR-ROM_측정전개요_시안_V0.5_20261123) ─────────────
-    //   5쪽: 1 조작법 · 2 포인팅 위치 · 3~5 자세정렬 ①②③(CSV «자세정렬» 문구 · 나레이션 자세점검1~3).
-    //   스틱 ◀▶ = 쪽 넘기기(끝에서 돌지 않는다 · 자세 쪽은 체크해야 ▶) · 트리거 = 자세 체크 / 해제 · 5쪽에서 다 체크했으면 측정 시작 ·
-    //   스틱 ▲▼ = 커서 «개요 ↔ 나가기» → 트리거 = 확인 안내(트리거 : 나가기 · B : 취소). 위쪽 탭 줄은 그대로 보인다(지금 탭 = 홈) — 잠그는 것은 안내 상자와 조작.
-    //   ★실습 · 평가 둘 다 거친다(11-23 사용자 «추천대로»). 측정값 초기화(ResetAll)하면 체크도 처음부터 다시 연다.
+    //   ★11-30 개편(사용자 «시안대로» · 시안 D:/CoCoChuna_문서/XR-ROM_시안/CoCoChuna_XR-ROM_측정전개요_개편_시안_V0.5_20261127):
+    //     실습 = 실습 안내 → 위치정렬 → 자세정렬(3쪽) · 평가 = 평가 안내 한 쪽. 조작법 · 포인팅 위치 쪽 · 쪽마다 체크 · 안내 음성은 없앴다(종전 5쪽 코드는 git e5723a23).
+    //     트리거 = 다음 쪽(마지막 쪽이면 확인 → 메뉴). 스틱 · A · B는 쓰지 않는다.
+    //     위치정렬 = 실습에만 · 판(씬에 들어온 한 번)에서 1회 · 메타 로고 길게(원점 초기화 — OVRDisplay.RecenteredPose) 신호를 받아야만 넘어간다 · 넘어가기 없음(사용자 확정).
+    //       ★신호를 아예 걸 수 없으면(OVRManager.display 없음 — recenterHooked false) 그 쪽을 뺀다(갇히지 않게 · 경고 로그).
+    //     측정값 초기화(ResetAll)로 다시 열릴 때는 위치정렬 쪽이 빠진다(ovAlignedOnce).
     private readonly RomLineOverview overview = new RomLineOverview();
     private bool overviewOn;
-    private int ovPage;
-    private readonly bool[] ovCheck = new bool[RomLineOverview.PosturePages];
+    private int ovPage;                                  // 지금 쪽(0 ~ ovSteps-1)
+    private readonly int[] ovSeq = new int[RomLineOverview.MaxSteps];   // 이번 개요의 쪽 순서(RomLineOverview.Kind*)
+    private int ovSteps = 1;
+    private int OvKind => ovSeq[Mathf.Clamp(ovPage, 0, ovSteps - 1)];
+    private bool ovAligned;           // 위치정렬 쪽 — 메타 로고 길게 신호를 받았다
+    private bool ovAlignedOnce;       // 이 판에서 위치정렬을 한 번 했다 — 다시 여는 개요는 그 쪽을 뺀다
+    private bool ovRecenterSeen;      // 위치정렬 쪽에 있는 동안 원점 초기화 신호가 왔다(OnRecentered → TickOverview)
+    private const float AlignAdvanceDelay = 1.2f;   // 맞춘 뒤 «위치를 맞췄습니다»를 보이는 시간
     private bool ovExitAsk;
     private int ovCur;                                   // 11-23 개요 커서: 0 개요 · 1 설정 · 2 나가기(스틱 ▲▼)
     private bool ovExitCursor => ovCur == 2;
-    private float ovSince;            // 지금 그림 상태(쪽 들어옴 · 체크 · 해제)가 시작된 때 — 애니메이션 프레임의 기준
+    private float ovSince;            // 지금 쪽에 들어온 때 — 자세정렬 그림 프레임의 기준
     private string ovWarn = "";
     private float ovWarnUntil;
-    private AudioSource narrSrc;      // 자세 쪽 나레이션 — 효과음(audioSrc)과 따로 둬서 쪽을 넘기면 끊는다
-    // ★11-24 사용자 지시(간소화): 개요는 «다음»만 있다 — 트리거 = 다음 쪽 · 자세 쪽은 트리거 = 체크(나레이션이 끝나야 받는다) →
-    //   체크 그림 재생(RomLineOverview.CheckAnimSeconds)이 끝나고 OverviewAdvanceDelay 뒤 저절로 다음 쪽 · 5쪽이면 저절로 측정 시작.
-    //   ◀▶ 쪽 넘기기 · 체크 해제 · 되돌리기는 없다.
-    private const float OverviewAdvanceDelay = 0.8f;
-    private float ovAdvanceAt = -1f;  // 체크 뒤 저절로 넘어갈 때(-1 = 없음)
-    private bool ovNarrWas;           // 나레이션이 끝난 순간을 잡아 표시를 바꾼다
-    private bool OverviewNarrating => narrSrc != null && narrSrc.isPlaying;
-    private const string OverviewNarrationPath = "Narrations/Beginner/경추ROM측정/자세점검";   // 실측 나레이션은 초급에만 있다(CLAUDE.md «실측 난이도는 초급 고정»)
+    private float ovAdvanceAt = -1f;  // 위치정렬을 맞춘 뒤 저절로 넘어갈 때(-1 = 없음)
 
     private void OpenOverview(string why)
     {
         overviewOn = true;
         ovPage = 0;
-        for (int i = 0; i < ovCheck.Length; i++) ovCheck[i] = false;
+        ovSteps = 0;
+        bool alignPage = false;
+        if (evalMode) ovSeq[ovSteps++] = RomLineOverview.KindEval;
+        else
+        {
+            ovSeq[ovSteps++] = RomLineOverview.KindPractice;
+            alignPage = !ovAlignedOnce && recenterHooked;
+            if (alignPage) ovSeq[ovSteps++] = RomLineOverview.KindAlign;
+            else if (!ovAlignedOnce) Debug.LogWarning("[선실측] ★개요 — 원점 초기화 신호를 걸 수 없어(OVRManager.display 없음) 위치정렬 쪽을 뺐다(넘어가기가 없어 갇히지 않게)");
+            ovSeq[ovSteps++] = RomLineOverview.KindPosture;
+        }
+        ovAligned = false;
+        ovRecenterSeen = false;
         ovCur = 0;
         ovExitAsk = false;
         ovWarn = "";
@@ -1570,9 +1589,9 @@ public class RomLineSession : MonoBehaviour
         home = true;
         menuAsk = false;
         ExitSettings("개요");
-        StopNarration();
         overview.SetVisible(true);
-        Debug.Log($"[선실측] 개요 — 열림({why}) · {(evalMode ? "평가" : "실습")}");
+        Debug.Log($"[선실측] 개요 — 열림({why}) · {(evalMode ? "평가" : "실습")} · {ovSteps}쪽 · 위치정렬 쪽 {(alignPage ? "있음" : evalMode ? "없음(평가)" : ovAlignedOnce ? "없음(이 판에서 이미 맞춤)" : "★없음(신호를 못 건다)")}" +
+                  (evalMode ? $" · 실습 기록 {(hasBase ? "있음(" + baseWhen + ")" : "★없음 — 알림 줄")}" : ""));
         dirty = true;
     }
 
@@ -1582,7 +1601,6 @@ public class RomLineSession : MonoBehaviour
         ovAdvanceAt = -1f;
         view.SetGuideLock(false);
         ExitSettings("개요 닫힘");
-        StopNarration();
         overview.SetVisible(false);
         Debug.Log($"[선실측] 개요 — 닫힘({why})");
         dirty = true;
@@ -1623,32 +1641,37 @@ public class RomLineSession : MonoBehaviour
 
         if (triggerDown)
         {
-            if (ovAdvanceAt >= 0f) return;                       // 체크 그림 재생 · 넘어가는 중 — 두 번 눌러 건너뛰지 않게
-            if (ovPage < 2) { OverviewTurn(1); return; }          // 조작법 · 포인팅 위치 = 트리거 : 다음
-            int k = ovPage - 2;
-            if (ovCheck[k]) return;
-            if (OverviewNarrating) { OverviewWarn("안내 음성이 끝나면 체크"); return; }
-            SetOverviewCheck(k, true, "트리거");
-            ovAdvanceAt = Time.unscaledTime + RomLineOverview.CheckAnimSeconds(k) + OverviewAdvanceDelay;
-            Debug.Log($"[선실측] 개요 — {RomLineOverview.CheckAnimSeconds(k):F2}초 재생 + {OverviewAdvanceDelay:F1}초 뒤 {(ovPage == RomLineOverview.Pages - 1 ? "측정 시작" : "다음 쪽")}");
+            if (ovAdvanceAt >= 0f) return;                       // 위치정렬을 맞추고 넘어가는 중 — 두 번 눌러 건너뛰지 않게
+            // ★위치정렬 쪽은 트리거를 받지 않는다 — 메타 로고 길게 신호만(11-27 사용자 확정 «넘어가기 없음»)
+            if (OvKind == RomLineOverview.KindAlign) { if (!ovAligned) OverviewWarn("메타 로고를 길게 누르세요"); return; }
+            if (ovPage >= ovSteps - 1) StartFromOverview();       // 마지막 쪽 = 트리거 : 확인 → 메뉴
+            else OverviewTurn(1);                                 // 트리거 : 다음 페이지
             return;
         }
         // ★11-24: 개요에서 A · B는 쓰지 않는다(되돌리기 · 해제 없음)
     }
 
-    /// <summary>개요 매 프레임 — 나레이션이 끝난 순간 표시를 바꾸고, 체크 뒤 정한 때가 되면 저절로 넘어간다(할당 없음).</summary>
+    /// <summary>개요 매 프레임 — 위치정렬 쪽에서 원점 초기화 신호가 왔으면 맞췄다고 표시하고, 정한 때가 되면 저절로 넘어간다(할당 없음).</summary>
     private void TickOverview()
     {
-        bool narr = OverviewNarrating;
-        if (narr != ovNarrWas)
+        if (ovRecenterSeen)
         {
-            ovNarrWas = narr;
-            if (!narr && ovPage >= 2) Debug.Log($"[선실측] 개요 — 나레이션 끝 · 트리거 받음(자세 {ovPage - 1})");
-            dirty = true;
+            ovRecenterSeen = false;
+            if (OvKind == RomLineOverview.KindAlign && !ovAligned)
+            {
+                ovAligned = true;
+                ovAlignedOnce = true;
+                ovAdvanceAt = Time.unscaledTime + AlignAdvanceDelay;
+                ovWarn = "";
+                Buzz(0.05f, 0.5f);
+                Play(sndMark);
+                Debug.Log($"[선실측] 개요 — 위치정렬 됨(메타 로고 길게 · 원점 초기화 신호) · {AlignAdvanceDelay:F1}초 뒤 다음 쪽 · 눈 {eye.position:F2} · 십자 자리 {axesOrigin:F2} · 환자 정면 {axes.forward:F2}");
+                dirty = true;
+            }
         }
         if (ovAdvanceAt < 0f || ovExitAsk || Time.unscaledTime < ovAdvanceAt) return;
         ovAdvanceAt = -1f;
-        if (ovPage == RomLineOverview.Pages - 1) { if (AllOverviewChecked()) StartFromOverview(); }
+        if (ovPage >= ovSteps - 1) StartFromOverview();
         else OverviewTurn(1);
     }
 
@@ -1669,30 +1692,17 @@ public class RomLineSession : MonoBehaviour
     private void OverviewTurn(int dir)
     {
         int next = ovPage + dir;
-        if (next < 0 || next >= RomLineOverview.Pages) return;   // 끝에서 돌지 않는다(시안)
-        if (dir > 0 && ovPage >= 2 && !ovCheck[ovPage - 2]) { OverviewWarn("트리거 : 체크"); return; }
+        if (next < 0 || next >= ovSteps) return;   // 끝에서 돌지 않는다(시안)
         ovPage = next;
         ovSince = Time.unscaledTime;
         ovWarn = "";
-        Debug.Log($"[선실측] 개요 — 쪽 → {ovPage + 1}/{RomLineOverview.Pages}");
+        ovAligned = false;
+        ovRecenterSeen = false;
+        Debug.Log($"[선실측] 개요 — 쪽 → {ovPage + 1}/{ovSteps} «{RomLineOverview.KindName[OvKind]}»" +
+                  (OvKind == RomLineOverview.KindAlign ? " · 메타 로고 길게(원점 초기화 신호)를 기다린다 — 트리거 안 받음" : ""));
         Play(sndPress);
-        StopNarration();
-        if (ovPage >= 2) PlayNarration(ovPage - 2);
         dirty = true;
     }
-
-    private void SetOverviewCheck(int k, bool on, string why)
-    {
-        ovCheck[k] = on;
-        if (!on) for (int i = k + 1; i < ovCheck.Length; i++) ovCheck[i] = false;   // 순서 보장 — 앞을 풀면 뒤도 푼다(시안)
-        ovSince = Time.unscaledTime;
-        Debug.Log($"[선실측] 개요 — 자세정렬 {k + 1} {(on ? "체크" : "해제")}({why}) · {CountOverviewChecked()}/3");
-        if (on) { Buzz(0.05f, 0.5f); Play(sndMark); } else Play(sndUndo);
-        dirty = true;
-    }
-
-    private bool AllOverviewChecked() { for (int i = 0; i < ovCheck.Length; i++) if (!ovCheck[i]) return false; return true; }
-    private int CountOverviewChecked() { int n = 0; for (int i = 0; i < ovCheck.Length; i++) if (ovCheck[i]) n++; return n; }
 
     private void OverviewWarn(string w)
     {
@@ -1705,7 +1715,7 @@ public class RomLineSession : MonoBehaviour
 
     private void StartFromOverview()
     {
-        Debug.Log($"[선실측] 개요 — 측정 시작(트리거) · 자세정렬 3/3 · {(evalMode ? "평가" : "실습")}");
+        Debug.Log($"[선실측] 개요 — 끝(«{RomLineOverview.KindName[OvKind]}» 확인) · {(evalMode ? "평가" : "실습")} · 위치정렬 {(ovAlignedOnce ? "함" : evalMode ? "없음(평가)" : "★안 함")}");
         measureStartAt = Time.realtimeSinceStartup;
         CloseOverview("측정 시작");
         Play(sndDone);
@@ -1718,29 +1728,12 @@ public class RomLineSession : MonoBehaviour
         Debug.Log($"[선실측] 개요 → 메뉴(ROM 선택) · 이어 잴 탭 {GuidedTabName[RomEntryTab()]}");
     }
 
-    private void PlayNarration(int k)
-    {
-        var clip = Resources.Load<AudioClip>(OverviewNarrationPath + (k + 1));
-        if (clip == null) { Debug.LogWarning($"[선실측] ★개요 — 나레이션을 못 찾았다: Resources/{OverviewNarrationPath}{k + 1}"); return; }
-        if (narrSrc == null)
-        {
-            narrSrc = gameObject.AddComponent<AudioSource>();
-            narrSrc.playOnAwake = false;
-            narrSrc.spatialBlend = 0f;
-        }
-        narrSrc.Stop();
-        narrSrc.clip = clip;
-        narrSrc.volume = soundVolume;
-        narrSrc.Play();
-        Debug.Log($"[선실측] 개요 — 나레이션 자세점검{k + 1}({clip.length:F1}초)");
-    }
-
-    private void StopNarration() { if (narrSrc != null && narrSrc.isPlaying) narrSrc.Stop(); }
-
     /// <summary>개요 중 표시 — 벽면 판(RomLineOverview) · 컨트롤러UI 안내 상자 · 탭 줄. 상태가 바뀔 때만 불린다.</summary>
     private void RefreshOverview()
     {
-        overview.Render(ovPage, ovCheck, ovExitCursor, ovExitAsk, ovWarn, OverviewNarrating, askYes);
+        overview.Render(OvKind, ovPage, ovSteps, ovAligned, evalMode && !hasBase, ovExitAsk, ovWarn, askYes);
+        // ★11-27 사용자 «환자 시선 방향 십자선 시작부터»: 십자를 켜는 곳이 측정 화면(RefreshGuidedExtras)뿐이라 개요 동안은 꺼져 있었다 — 개요에서도 켠다(위치정렬 쪽 3번 안내가 이 화살표를 본다).
+        freeView.ShowAxes(true, axesOrigin, axes);
         view.SetHomeMenu(-1, null, "", "", false);
         SetSpaceGaugeTab(-1, "개요");
         view.HideMeasure();
