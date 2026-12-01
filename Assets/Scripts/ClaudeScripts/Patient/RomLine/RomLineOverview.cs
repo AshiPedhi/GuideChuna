@@ -95,7 +95,7 @@ public class RomLineOverview
         T(askRoot, "정말 나갈까요?", 0.2f, CTx, 0f, 0.018f, 0.2f, TextAlignmentOptions.Center, view.FontBold, 18);
         // 11-24 확인 창 한 가지 방식 — [취소] [확인] · 기본 취소 · ◀▶ 고르기 · 트리거 실행
         askButtons = T(askRoot, "", 0.14f, CTx, 0f, -0.008f, 0.2f, TextAlignmentOptions.Center, view.FontBold, 18);
-        T(askRoot, "◀▶ : 고르기 · 트리거 : 실행", 0.1f, CTx2, 0f, -0.03f, 0.2f, TextAlignmentOptions.Center, view.FontMedium, 18);
+        T(askRoot, "[스틱] : 고르기 · [트리거] : 실행", 0.1f, CTx2, 0f, -0.03f, 0.2f, TextAlignmentOptions.Center, view.FontMedium, 18);
 
         root.gameObject.SetActive(false);
     }
@@ -193,9 +193,9 @@ public class RomLineOverview
         for (int i = 0; i < steps; i++)
             sb.Append(i < step ? "<color=#73E68C>●</color>" : i == step ? "<color=#F2F3F5>●</color>" : "○").Append(' ');
         bool last = step == steps - 1;
-        sb.Append("   ").Append(kind == KindAlign ? (aligned ? "<color=#73E68C>곧 넘어갑니다</color>" : "<color=#FFF233>메타 로고 길게 : 화면 위치 맞춤</color>")
-                                 : last ? "<color=#FFF233>트리거 : 확인</color>"
-                                 : "<color=#FFF233>트리거 : 다음 페이지</color>");
+        sb.Append("   ").Append(kind == KindAlign ? (aligned ? "<color=#73E68C>곧 넘어갑니다</color>" : "<color=#FFF233>[∞] : 화면 위치 맞춤</color>")   // ★12-01 «[버튼명]» 표기 · ∞ = 메타 로고(RomLineView.MetaGlyph가 스프라이트로 바꾼다 — 글꼴에 ∞가 없다)
+                                 : last ? "<color=#FFF233>[트리거] : 확인</color>"
+                                 : "<color=#FFF233>[트리거] : 다음 페이지</color>");
         footMid.text = RomLineView.Iconize(sb.ToString());
 
         if (kind == KindEval && noBaseBack.gameObject.activeSelf != noBase)

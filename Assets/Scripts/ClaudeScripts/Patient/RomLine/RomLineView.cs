@@ -1148,8 +1148,8 @@ public class RomLineView
         menuDesc.color = theme.note;
         menuHint.color = theme.note;
         // 글은 다크 기준 색으로 들어와 있다 — 새 프리셋 색으로 다시 끼운다
-        guideLine.text = ApplyRich(rawGuideLine);
-        guideNote.text = ApplyRich(rawGuideNote);
+        guideLine.text = MetaGlyph(ApplyRich(rawGuideLine));   // 12-01: 원문에 ∞(메타 로고)가 있으면 여기서도 스프라이트로 — 글자 ∞가 TMP에 그대로 들어가면 대체 글꼴이 굽는다
+        guideNote.text = MetaGlyph(ApplyRich(rawGuideNote));
         Debug.Log($"[선실측] 화면 색 — {ThemeName[index]}(컨트롤러UI · 바탕 알파 {theme.back.a:F2})");
     }
 
@@ -1164,13 +1164,39 @@ public class RomLineView
     private static bool controlIconsTried;
     /// <summary>조작 아이콘 스위치 — 11-25 끔(사용자 지시). 켜면 컨트롤러UI · 메뉴 설명 · 개요 글의 조작 키가 다시 아이콘이 된다.</summary>
     private static readonly bool UseControlIcons = false;
+    // ★12-01 사용자 지시 «[버튼명]으로 · 길게 · 위아래좌우 표시는 생략 · 메타 로고는 ∞»: 조작 글이 «[트리거] : 점 찍기» 꼴이 됐다 — 열쇠도 그 꼴로 맞춘다.
+    //   [B] = 길게 누르기뿐이라 B_hold · [스틱]은 방향을 적지 않아 좌우 그림 하나 · [∞] = 메타 로고(새 칸 meta). 스위치가 꺼져 있어 지금은 안 쓰인다.
     private static readonly string[,] IconKeys =
     {
-        { "B 길게 : ", "B_hold" }, { "Meta 길게 : ", "meta_hold" },
-        { "◀▶ 한 번 더 : ", "stick_lr|한 번 더 " }, { "◀▶ 두 번 : ", "stick_lr|두 번 " },
-        { "◀▶ : ", "stick_lr" }, { "▲▼ : ", "stick_ud" }, { "▼ : ", "stick_ud" }, { "▶ : ", "stick_lr" },
-        { "트리거 : ", "trigger" }, { "A : ", "A" }, { "B : ", "B" },
+        { "[B] : ", "B_hold" }, { "[∞] : ", "meta" }, { "[스틱] : ", "stick_lr" },
+        { "[트리거] : ", "trigger" }, { "[A] : ", "A" },
     };
+
+    // ── 메타 로고 기호 ∞(12-01) ── 조작 글의 «[∞]»에서 ∞만 스프라이트(ControlIcons의 meta 칸)로 바꾼다. 조작 아이콘 스위치(UseControlIcons)와 따로 돈다.
+    //   ★글자 ∞(U+221E)를 그대로 TMP에 넣지 않는다 — KoPub 정적 에셋에 없어 대체 글꼴(NotoSansKR-Bold 동적 · 140MB)이 굽고, 에디터에서 그 에셋이 바뀐다(LFS 사고 · 11-17).
+    //   meta 칸이 없으면(에디터 메뉴 «GuideChuna/XR-ROM 조작 아이콘 스프라이트 만들기»를 아직 안 돌렸다) 글자 «Meta»로 쓴다 — 빈칸 · 네모가 나오지 않게.
+    internal const char MetaChar = '∞';
+    private const string MetaSpriteName = "meta", MetaSpriteTag = "<sprite name=\"meta\" tint=1>", MetaFallback = "Meta";
+    private static bool metaTried, metaSprite;
+
+    /// <summary>글 안의 ∞를 메타 로고 스프라이트로(없으면 «Meta») — 글이 바뀔 때만 불린다 · ∞가 없으면 할당 없음.</summary>
+    internal static string MetaGlyph(string s)
+    {
+        if (string.IsNullOrEmpty(s) || s.IndexOf(MetaChar) < 0) return s;
+        if (!metaTried)
+        {
+            metaTried = true;
+            var icons = ControlIcons();
+            metaSprite = icons != null && icons.GetSpriteIndexFromName(MetaSpriteName) >= 0;
+            if (metaSprite) Debug.Log("[선실측] 메타 로고 기호 — 스프라이트 meta 칸으로 그린다([∞])");
+            else Debug.LogWarning($"[선실측] ★메타 로고 기호 — ControlIcons에 '{MetaSpriteName}' 칸이 없다({(icons == null ? "에셋 없음" : icons.spriteCharacterTable.Count + "칸")}) · «[{MetaFallback}]» 글자로 쓴다 " +
+                                  "→ 에디터 메뉴 «GuideChuna/XR-ROM 조작 아이콘 스프라이트 만들기»를 한 번 돌릴 것");
+        }
+        return s.Replace(MetaChar.ToString(), metaSprite ? MetaSpriteTag : MetaFallback);
+    }
+
+    /// <summary>스프라이트 에셋을 물리지 않은 글(벽면 안내 띠)용 — ∞를 글자 «Meta»로.</summary>
+    private static string MetaPlain(string s) => string.IsNullOrEmpty(s) || s.IndexOf(MetaChar) < 0 ? s : s.Replace(MetaChar.ToString(), MetaFallback);
 
     internal static TMP_SpriteAsset ControlIcons()   // 11-24 개요(RomLineOverview)도 쓴다
     {
@@ -1189,8 +1215,8 @@ public class RomLineView
     {
         // ★11-25 사용자 지시 «아이콘 싹 빼라니까 컨트롤러UI랑 체크리스트에 다 남아 있네»: 조작 아이콘을 전부 끈다 — 글(«트리거 : 체크») 그대로.
         //   11-24엔 «아이콘 없이»를 측정 완료 상태만으로 좁게 읽었다(482b5048). 스프라이트 · 표는 지우지 않고 스위치만 내린다.
-        if (!UseControlIcons) return s;
-        if (string.IsNullOrEmpty(s) || ControlIcons() == null || s.IndexOf(" : ", System.StringComparison.Ordinal) < 0) return s;
+        if (!UseControlIcons) return MetaGlyph(s);   // 12-01: 스위치가 꺼져 있어도 ∞(메타 로고)만은 스프라이트로
+        if (string.IsNullOrEmpty(s) || ControlIcons() == null || s.IndexOf(" : ", System.StringComparison.Ordinal) < 0) return MetaGlyph(s);
         for (int i = 0; i < IconKeys.GetLength(0); i++)
         {
             string key = IconKeys[i, 0];
@@ -1200,7 +1226,7 @@ public class RomLineView
             string name = bar < 0 ? v : v.Substring(0, bar), tail = bar < 0 ? "" : v.Substring(bar + 1);
             s = s.Replace(key, "<sprite name=\"" + name + "\" tint=1> " + tail);
         }
-        return s;
+        return MetaGlyph(s);
     }
 
     private static string NoBreakUnits(string s)
@@ -1235,14 +1261,14 @@ public class RomLineView
         rawGuideLine = line;
         rawGuideNote = noteText;
         // 11-24 사용자 지시: 측정 완료 상태는 아이콘 없이 글만(icons = false)
-        string ln = NoBreakUnits(icons ? Iconize(ApplyRich(line)) : ApplyRich(line)), nt = NoBreakUnits(icons ? Iconize(ApplyRich(noteText)) : ApplyRich(noteText));   // 11-23: 컨트롤러UI만 프리셋 색 · 조작 묶음은 안 끊는다
+        string ln = NoBreakUnits(icons ? Iconize(ApplyRich(line)) : MetaGlyph(ApplyRich(line))), nt = NoBreakUnits(icons ? Iconize(ApplyRich(noteText)) : MetaGlyph(ApplyRich(noteText)));   // 11-23: 컨트롤러UI만 프리셋 색 · 조작 묶음은 안 끊는다
         guideLine.text = ln;
         guideNote.text = nt;
         float w = GuideW - 0.02f;
         LayoutGuide(ln.Length > 0 ? guideLine.GetPreferredValues(ln, w, 0f).y : 0f,
                     nt.Length > 0 ? guideNote.GetPreferredValues(nt, w, 0f).y : 0f);
-        wideLine.text = line.Replace("\n", "   ·   ");   // ★10-14 사용자 지시: 벽면UI의 안내 띠는 긴 바 그대로 — 컨트롤러UI의 여러 줄을 « · »로 이어 한 줄에 담는다
-        wideNote.text = noteText;
+        wideLine.text = MetaPlain(line).Replace("\n", "   ·   ");   // 12-01: 띠에는 스프라이트 에셋이 없다 — ∞는 «Meta» 글자로(글꼴에 ∞가 없다)   // ★10-14 사용자 지시: 벽면UI의 안내 띠는 긴 바 그대로 — 컨트롤러UI의 여러 줄을 « · »로 이어 한 줄에 담는다
+        wideNote.text = MetaPlain(noteText);
     }
 
     /// <summary>결과표에서 지금 재는 동작의 줄을 밝힌다(-1이면 끔).</summary>

@@ -6,7 +6,7 @@ using UnityEngine.TextCore;
 
 /// <summary>
 /// ★XR-ROM 조작 아이콘(2026-11-23 사용자 «아이콘 좋네» · 시안 D:/CoCoChuna_XR-ROM_조작아이콘_시안_V0.2_20261123).
-/// 아틀라스 PNG(128px 칸 9개 가로 한 줄)로 TextMeshPro 스프라이트 에셋을 만든다 — 컨트롤러UI 글 안에 &lt;sprite name="A" tint=1&gt;로 넣는다.
+/// 아틀라스 PNG(128px 칸 10개 가로 한 줄 · 12-01 ∞ 칸 추가)로 TextMeshPro 스프라이트 에셋을 만든다 — 컨트롤러UI 글 안에 &lt;sprite name="A" tint=1&gt;로 넣는다.
 /// 메뉴 «GuideChuna/XR-ROM 조작 아이콘 스프라이트 만들기» · 브리지 <c>bridge.py menu "GuideChuna/XR-ROM 조작 아이콘 스프라이트 만들기"</c>.
 /// 다시 돌리면 같은 에셋을 덮어쓴다(아틀라스만 바꿨을 때). 파괴적 도구 아님 — 이 에셋 하나만 만든다.
 /// </summary>
@@ -15,7 +15,7 @@ public static class RomLineControlIconBuilder
     public const string AtlasPath = "Assets/Resources/RomLine/Icons/control_icons.png";
     public const string AssetPath = "Assets/Resources/RomLine/Icons/ControlIcons.asset";
     /// <summary>아틀라스 칸 순서 = 시안 V0.2 atlas_128.png(왼쪽부터).</summary>
-    public static readonly string[] Names = { "trigger", "A", "B", "B_hold", "stick_lr", "stick_ud", "stick_press", "meta_hold", "grip" };
+    public static readonly string[] Names = { "trigger", "A", "B", "B_hold", "stick_lr", "stick_ud", "stick_press", "meta_hold", "grip", "meta" };   // ★12-01 meta = 메타 로고(∞ 모양) — 조작 글의 «[∞]»(RomLineView.MetaGlyph). 칸은 끝에만 붙인다(앞 칸 번호가 밀리지 않게)
     private const int Cell = 128;
 
     [MenuItem("GuideChuna/XR-ROM 조작 아이콘 스프라이트 만들기")]
