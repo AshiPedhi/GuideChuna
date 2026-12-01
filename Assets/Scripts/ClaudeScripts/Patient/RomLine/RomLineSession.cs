@@ -1744,7 +1744,7 @@ public class RomLineSession : MonoBehaviour
         //   안내 글은 넣지 않는다(쪽 · 체크 안내 · 알림은 벽면 판). 할 수 있는 건 나가기뿐 — 아랫줄은 덮개 밖.
         string guide, note, mGuide;
         bool lockOn = !ovExitAsk;
-        if (ovExitAsk) { guide = "<color=#FF8C8C>정말 나갈까요?</color>\n" + AskButtons(); note = AskPickHint; mGuide = "나가기 — 정말 나갈까요? [" + (askYes ? "확인" : "취소") + "]"; }
+        if (ovExitAsk) { guide = "<color=#FF8C8C>정말 나갈까요?</color>"; note = AskPickHint; mGuide = "나가기 — 정말 나갈까요? (고른 쪽 : " + (askYes ? "확인" : "취소") + ")"; }
         else if (calibrating)
         {
             // 11-23: 개요에서 연 끝점 보정 — 보정 안내(덮개 내림)
@@ -1766,6 +1766,7 @@ public class RomLineSession : MonoBehaviour
             note = "";   // 11-24: 개요 나가기 삭제
             mGuide = "잠금";
         }
+        view.SetAskButtons(ovExitAsk ? 1 : 0, askYes);   // 12-01 확인 창 버튼(SetGuide보다 먼저 — 높이에 들어간다)
         view.SetGuide(guide, note);
         view.SetGuideLock(lockOn);
         RefreshTabs();
@@ -2062,6 +2063,7 @@ public class RomLineSession : MonoBehaviour
             guideLine = FreeTabName[freeTab] + "  <color=#FFF233>" + dots + "</color>";
         }
         view.SetTip(wait ? "" : step);
+        view.SetAskButtons(0, false);   // 12-01 자유 측정에는 확인 창이 없다
         view.SetGuide(guideLine, guideNote);
         view.SetFreeTab(freeTab);
         RefreshTabs();
@@ -2744,15 +2746,16 @@ public class RomLineSession : MonoBehaviour
 
     private string MenuHint() => menuAsk ? MenuAskHint : MenuListHint;
 
-    // ── 확인 창 한 가지 방식(11-24 사용자 지시 «초기화 · 나가기도 동일하게») ── [취소] [확인] 두 칸 · 처음엔 늘 [취소] ·
+    // ── 확인 창 한 가지 방식(11-24 사용자 지시 «초기화 · 나가기도 동일하게») ── 취소 · 확인 버튼 둘(12-01 대괄호 글자 → 버튼 판 · RomLineView.SetAskButtons) · 처음엔 늘 [취소] ·
     //   스틱 ◀▶ = 고르기 · 트리거 = 고른 칸 실행. A로 취소하지 않는다(A = 되돌리기 하나만). 쓰는 곳: 메뉴 전체 초기화 · 메뉴 나가기 · 개요 나가기 · B 길게(이 동작 초기화).
     private bool askYes;              // 확인 창 커서 — false = [취소](기본) · true = [확인]
     private int tabResetAsk = -1;     // B 길게로 연 «이 동작 초기화» 확인 창의 탭(-1 = 없음)
     private const string AskPickHint = "[스틱] : 고르기 · [트리거] : 실행";
 
+    /// <summary>관제 화면으로 보내는 글의 버튼 줄(대괄호 없이 · 고른 쪽 노랑 굵게) — 헤드셋은 판 버튼으로 그린다(view.SetAskButtons).</summary>
     private string AskButtons() => askYes
-        ? "취소     <color=#FFF233><b>[ 확인 ]</b></color>"
-        : "<color=#FFF233><b>[ 취소 ]</b></color>     확인";
+        ? "취소     <color=#FFF233><b>확인</b></color>"
+        : "<color=#FFF233><b>취소</b></color>     확인";
 
     private void OpenAsk(string what)
     {
@@ -2987,7 +2990,7 @@ public class RomLineSession : MonoBehaviour
     }
 
     /// <summary>설명 상자의 글 — 목록이면 그 항목의 설명 + 조작, 확인 안내 중이면 질문 + 조작.</summary>
-    private string MenuDesc(int item, bool ask)
+    private string MenuDesc(int item, bool ask, bool forMonitor = false)   // forMonitor = 관제 화면용(버튼 줄을 글로 붙인다 — 헤드셋은 판 버튼)
     {
         int done = CountConfirmed();
         if (ask)
@@ -2995,11 +2998,11 @@ public class RomLineSession : MonoBehaviour
             switch (item)
             {
                 case MenuReset:
-                    return AskOpen + "측정값을 모두 지울까요?" + AskClose + "\n" + AskButtons();   // 11-24 확인 창 한 가지 방식(조작은 상자 아래 힌트)
+                    return AskOpen + "측정값을 모두 지울까요?" + AskClose + (forMonitor ? "\n" + AskButtons() : "");   // 11-24 확인 창 한 가지 방식(조작은 상자 아래 힌트)
                 default:
-                    return AskOpen + "정말 나갈까요?" + AskClose + "\n"
-                         + (done < 6 ? "<color=#FF8C8C>아직 " + (6 - done) + "개 동작 남음</color>\n" : "")
-                         + AskButtons();
+                    return AskOpen + "정말 나갈까요?" + AskClose
+                         + (done < 6 ? "\n<color=#FF8C8C>아직 " + (6 - done) + "개 동작 남음</color>" : "")
+                         + (forMonitor ? "\n" + AskButtons() : "");
             }
         }
         switch (item)
@@ -3032,10 +3035,10 @@ public class RomLineSession : MonoBehaviour
         {
             switch (item)
             {
-                case MenuReset: return "메뉴 · 전체 초기화 — 측정값을 모두 지울까요? [" + (askYes ? "확인" : "취소") + "] · " + AskPickHint;
+                case MenuReset: return "메뉴 · 전체 초기화 — 측정값을 모두 지울까요? (고른 쪽 : " + (askYes ? "확인" : "취소") + ") · " + AskPickHint;
                 default:
                     int done = CountConfirmed();
-                    return "메뉴 · 나가기 — 정말 나갈까요?" + (done < 6 ? " (아직 " + (6 - done) + "개 동작 남음)" : "") + " [" + (askYes ? "확인" : "취소") + "] · " + AskPickHint;
+                    return "메뉴 · 나가기 — 정말 나갈까요?" + (done < 6 ? " (아직 " + (6 - done) + "개 동작 남음)" : "") + " (고른 쪽 : " + (askYes ? "확인" : "취소") + ") · " + AskPickHint;
             }
         }
         switch (item)
@@ -3177,16 +3180,18 @@ public class RomLineSession : MonoBehaviour
         if (tabResetAsk >= 0 && !home)
         {
             // ★11-24: B 길게 — 이 동작 초기화 확인 창(기본 [취소])
-            guide = "<color=#FF8C8C>" + GuidedTabName[tabResetAsk] + " 값을 지울까요?</color>\n" + AskButtons();
+            guide = "<color=#FF8C8C>" + GuidedTabName[tabResetAsk] + " 값을 지울까요?</color>";   // 12-01 버튼 줄은 판 버튼(view.SetAskButtons)
             guideNote = AskPickHint;
-            forMonitor = instruction = GuidedTabName[tabResetAsk] + " 값을 지울까요? [" + (askYes ? "확인" : "취소") + "] · " + AskPickHint;
+            forMonitor = instruction = GuidedTabName[tabResetAsk] + " 값을 지울까요? (고른 쪽 : " + (askYes ? "확인" : "취소") + ") · " + AskPickHint;
         }
         view.SetTip(tipText);
+        bool askInGuide = tabResetAsk >= 0 && !home, askInMenu = home && !calibrating && !(settingsMode && settingsCur > 0) && menuAsk;
+        view.SetAskButtons(askInGuide ? 1 : askInMenu ? 2 : 0, askYes);   // 12-01 확인 창 버튼(SetGuide · SetHomeMenu보다 먼저 — 높이에 들어간다)
         view.SetGuide(guide, guideNote, guideIcons);
         bool menuOn = home && !calibrating && !(settingsMode && settingsCur > 0);   // 11-23: 설정 모드라도 ≡ 탭이면 메뉴 목록 그대로
         view.SetHomeMenu(menuOn ? menuCursor : -1, MenuLabel, menuOn ? MenuDesc(menuCursor, menuAsk) : "",
                          menuOn ? MenuHint() : "", menuAsk);
-        RefreshGuidedExtras(tab, forMonitor, note, guide, guideNote);
+        RefreshGuidedExtras(tab, forMonitor, note, askInGuide ? guide + "\n" + AskButtons() : guide, guideNote);   // 관제 화면에는 버튼 줄을 글로
         RefreshTabs();
 
         // 결과표(10-12) — 한 줄에 동작 하나: 능동 · 압박의 «면 위 각»과 그 동작의 단면에서 본 각도기.
@@ -3539,7 +3544,7 @@ public class RomLineSession : MonoBehaviour
           .Append(",\"ask\":").Append(menuAsk ? "true" : "false").Append(",\"labels\":[");
         for (int i = 0; i < MenuLabel.Length; i++) { if (i > 0) js.Append(','); JsonStr(js, MenuLabel[i]); }
         js.Append("],\"desc\":");
-        JsonStr(js, menuOn ? MenuDesc(menuCursor, menuAsk) : "").Append(",\"hint\":");
+        JsonStr(js, menuOn ? MenuDesc(menuCursor, menuAsk, true) : "").Append(",\"hint\":");
         JsonStr(js, menuOn ? MenuHint() : "").Append('}');
 
         bool on = Done;

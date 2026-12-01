@@ -790,7 +790,8 @@ public class RomLineView
 
         float listH = MenuRows * menuRowH;
         float descH = menuDesc.GetPreferredValues(desc, menuRightW, 0f).y;
-        float boxH = Mathf.Max(listH, descH) + GuidePad * 2f;
+        float askH = askMode == 2 ? AskRowGap + AskBtnH : 0f;   // 12-01: 확인 창 버튼 줄 — 설명 상자 안, 질문 글 바로 아래
+        float boxH = Mathf.Max(listH, descH + askH) + GuidePad * 2f;
         float hintH = hint.Length > 0 ? menuHint.GetPreferredValues(hint, GuideW, 0f).y : 0f;
         guideH = Mathf.Max(GuideMinH, boxH + (hintH > 0f ? HintGap + hintH : 0f));
         float top = guideH * 0.5f;
@@ -808,6 +809,7 @@ public class RomLineView
 
         menuDesc.rectTransform.sizeDelta = new Vector2(menuRightW, Mathf.Max(descH, 0.001f));
         menuDesc.transform.localPosition = new Vector3(rcx, y0 - descH * 0.5f, -0.004f);
+        if (askMode == 2) PlaceAskButtons(rcx, y0 - descH - AskRowGap - AskBtnH * 0.5f, menuRightW);
         menuHint.rectTransform.sizeDelta = new Vector2(GuideW, Mathf.Max(hintH, 0.001f));
         menuHint.transform.localPosition = new Vector3(0f, top - boxH - HintGap - hintH * 0.5f, -0.004f);
         PlaceGuideFrame();
@@ -928,17 +930,92 @@ public class RomLineView
     /// </summary>
     private void LayoutGuide(float lineH, float noteH)
     {
-        float inner = lineH + (noteH > 0f ? GuideNoteGap + noteH : 0f);
+        // 12-01: 확인 창 버튼 줄(askMode 1)은 윗줄(질문)과 아랫줄(조작 힌트) 사이에 한 줄을 더 차지한다
+        float askH = askMode == 1 ? AskRowGap + AskBtnH : 0f;
+        float inner = lineH + askH + (noteH > 0f ? GuideNoteGap + noteH : 0f);
         guideH = Mathf.Max(GuideMinH, inner + GuidePad * 2f);   // 글 높이에 맞춘다(10-14 — 한때 고정했다가 대표님 의견으로 다시 가변)
         float top = guideH * 0.5f, y = top - (guideH - inner) * 0.5f;   // 글 묶음을 테두리 가운데에
         guideLine.rectTransform.sizeDelta = new Vector2(GuideW - 0.02f, Mathf.Max(lineH, 0.001f));
         guideLine.transform.localPosition = new Vector3(0f, y - lineH * 0.5f, -0.004f);
+        if (askMode == 1) PlaceAskButtons(0f, y - lineH - AskRowGap - AskBtnH * 0.5f, GuideW - 0.02f);
         guideNote.rectTransform.sizeDelta = new Vector2(GuideW - 0.02f, Mathf.Max(noteH, 0.001f));
-        guideNote.transform.localPosition = new Vector3(0f, y - lineH - GuideNoteGap - noteH * 0.5f, -0.004f);
+        guideNote.transform.localPosition = new Vector3(0f, y - lineH - askH - GuideNoteGap - noteH * 0.5f, -0.004f);
         lockLineY = y - lineH * 0.5f;
         lockLineH = lineH;
         PlaceGuideFrame();
         PlaceGuideLock();
+    }
+
+    // ── 확인 창 버튼(12-01 사용자 지시 «나가기 취소 — 대괄호 말고 버튼 디자인으로») ──
+    //   종전: 글자 «[ 취소 ]     확인»(고른 쪽에 대괄호 + 노랑). 지금: 나란한 판 두 개(탭 칸과 같은 도형 · 같은 색 규칙) + 가운데 글자.
+    //   고른 쪽 = 채운 강조 판(theme.tabOn — 다크 파랑 · 라이트 파랑 · 고대비 노랑) + 굵은 글자(theme.tabCurText) / 안 고른 쪽 = 옅은 판(theme.tabOff) + 흐린 글자.
+    //   확인 창 한 가지(11-24)라 메뉴 › 측정값 초기화 · 메뉴 › 나가기 · B 길게(이 동작 초기화)가 전부 이 버튼을 쓴다. 동작(기본 취소 · 스틱 고르기 · 트리거 실행)은 세션 그대로.
+    //   mode 1 = 안내 상자(질문 줄 아래) · 2 = 홈 메뉴 설명 상자(질문 글 아래). 자리는 LayoutGuide · SetHomeMenu가 잡는다 — ★SetGuide보다 먼저 부를 것(높이에 들어간다).
+    private Transform askRoot;
+    private readonly Renderer[] askPlates = new Renderer[2];
+    private readonly TextMeshPro[] askTexts = new TextMeshPro[2];
+    private int askMode;        // 0 없음 · 1 안내 상자 · 2 메뉴 설명 상자
+    private bool askYesSel;     // 고른 쪽 — false 취소(왼쪽) · true 확인(오른쪽)
+    private float AskBtnH => Fs(PxMenuItem) * 0.19f;   // 버튼 높이 — 글자(16px) 높이의 두 배쯤(탭 칸과 같은 비율) · OS 글자 배율을 따른다
+    private const float AskRowGap = 0.004f, AskBtnGap = 0.008f, AskBtnMaxW = 0.085f;   // 질문과 버튼 사이 · 두 버튼 사이 · 버튼 최대 폭(m)
+    private static readonly string[] AskLabel = { "취소", "확인" };
+
+    /// <summary>확인 창 버튼을 켜고 끈다 · 고른 쪽을 칠한다(상태가 바뀔 때만 — Refresh). SetGuide · SetHomeMenu보다 먼저 부른다.</summary>
+    public void SetAskButtons(int mode, bool yes)
+    {
+        if (askRoot == null)
+        {
+            if (mode == 0) return;
+            askRoot = new GameObject("확인 창 버튼").transform;
+            askRoot.SetParent(guide, false);
+            for (int i = 0; i < 2; i++)
+            {
+                askPlates[i] = MakeQuad(askRoot, "버튼 " + AskLabel[i], Vector2.zero, new Vector2(AskBtnMaxW, 0.02f), theme.tabOff, 1).GetComponent<Renderer>();
+                askTexts[i] = MakeText(askRoot, AskLabel[i], Fs(PxMenuItem), TextAlignmentOptions.Center, 3, fontM);
+                askTexts[i].outlineColor = theme.outline;
+            }
+        }
+        bool changed = mode != askMode || yes != askYesSel;
+        askMode = mode;
+        askYesSel = yes;
+        bool show = mode != 0;
+        if (askRoot.gameObject.activeSelf != show) askRoot.gameObject.SetActive(show);
+        if (!show) return;
+        PaintAskButtons();
+        if (changed) Debug.Log($"[선실측] 확인 창 버튼 — {(mode == 1 ? "안내 상자" : "메뉴 설명 상자")} · 고른 쪽 «{AskLabel[yes ? 1 : 0]}» · 버튼 높이 {AskBtnH * 1000f:F0}mm · 색 {ThemeName[ThemeIndex]}");
+    }
+
+    private void PaintAskButtons()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            bool sel = (i == 1) == askYesSel;
+            Color plate = sel ? theme.tabOn : theme.tabOff;
+            if (sel) plate.a = Mathf.Max(plate.a, 0.9f);   // 고른 쪽은 꽉 채운다(탭 칸의 0.55보다 진하게 — 어느 쪽인지 한눈에)
+            askPlates[i].material.color = plate;
+            askTexts[i].color = sel ? theme.tabCurText : theme.tabOtherText;
+            FontStyles fs = sel ? FontStyles.Bold : FontStyles.Normal;
+            if (askTexts[i].fontStyle != fs) askTexts[i].fontStyle = fs;
+            askTexts[i].outlineColor = theme.outline;
+            float ow = sel && theme.accentPlateNoOutline ? 0f : theme.outlineWidth;
+            if (!Mathf.Approximately(askTexts[i].outlineWidth, ow)) askTexts[i].outlineWidth = ow;
+        }
+    }
+
+    /// <summary>두 버튼을 (cx, cy)에 가운데 정렬로 놓는다 — 쓸 수 있는 폭(avail)에 맞춰 같은 폭으로.</summary>
+    private void PlaceAskButtons(float cx, float cy, float avail)
+    {
+        if (askRoot == null) return;
+        float h = AskBtnH, w = Mathf.Min(AskBtnMaxW, (avail - AskBtnGap) * 0.5f);
+        for (int i = 0; i < 2; i++)
+        {
+            float x = cx + (i == 0 ? -1f : 1f) * (w + AskBtnGap) * 0.5f;
+            Transform p = askPlates[i].transform;
+            p.localPosition = new Vector3(x, cy, p.localPosition.z);
+            p.localScale = new Vector3(w, h, 1f);
+            askTexts[i].rectTransform.sizeDelta = new Vector2(w, h);
+            askTexts[i].transform.localPosition = new Vector3(x, cy, -0.004f);
+        }
     }
 
     // ── 컨트롤러UI 잠금 덮개(11-23 사용자 지시 «박스에 잠금 표시 — 아까 탭 잠근 것처럼») ──
@@ -1139,6 +1216,7 @@ public class RomLineView
             descBox[i].GetComponent<Renderer>().material.color = theme.border;
         }
         menuHi.GetComponent<Renderer>().material.color = theme.tabOn;
+        if (askRoot != null && askMode != 0) PaintAskButtons();   // 12-01 확인 창 버튼도 프리셋 색으로
         TextMeshPro[] outlined = { guideLine, guideNote, menuDesc, menuHint };
         for (int i = 0; i < outlined.Length; i++) { outlined[i].outlineColor = theme.outline; outlined[i].outlineWidth = theme.outlineWidth; }
         for (int i = 0; i < MenuRows; i++) { menuItems[i].outlineColor = theme.outline; menuItems[i].outlineWidth = theme.outlineWidth; }
